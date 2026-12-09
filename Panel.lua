@@ -403,7 +403,7 @@ function Panel.ShowMats(drop)
     mats.headSum:SetPoint("TOPRIGHT", mats, "TOPRIGHT", -MATS_SUM, 0)
     mats.headEach:SetText(L.MATS_EACH)
     mats.headSum:SetText(L.MATS_LINE)
-    local reagents, counts = drop.reagents or {}, drop.counts or {}
+    local reagents, counts = ns.Source.Reagents(drop)
     for i, id in ipairs(reagents) do
         local row = matsRow(mats, i)
         local name = C_Item and C_Item.GetItemInfo and C_Item.GetItemInfo(id)

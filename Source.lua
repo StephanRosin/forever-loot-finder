@@ -244,6 +244,26 @@ function Source.ReadCrafting(module, prof)
     return list
 end
 
+-- A craft's reagents and counts: the client's own (they follow Blizzard's
+-- hotfixes, AtlasLoot's lists do not), else AtlasLoot's. The client's only
+-- when every required material slot names an item: never half a list.
+function Source.Reagents(drop)
+    local api = C_TradeSkillUI
+    local ok, schematic = false, nil
+    if drop.spellID and api and api.GetRecipeSchematic then ok, schematic = pcall(api.GetRecipeSchematic, drop.spellID, false) end
+    local reagents, counts = {}, {}
+    for _, slot in ipairs(ok and type(schematic) == "table" and schematic.reagentSlotSchematics or {}) do
+        if slot.reagentType == 1 and slot.required ~= false then   -- 1 = Enum.CraftingReagentType.Basic
+            local first = slot.reagents and slot.reagents[1]
+            if not (first and first.itemID) then reagents = {} break end
+            counts[#reagents + 1] = slot.quantityRequired or 1
+            reagents[#reagents + 1] = first.itemID
+        end
+    end
+    if #reagents > 0 then return reagents, counts end
+    return drop.reagents or {}, drop.counts or {}
+end
+
 -- The journal's quest rewards of at least QUEST_QUALITY.
 function Source.ReadJournal(fdj)
     local list = {}

@@ -691,6 +691,15 @@ check("panel: recipe spell tracked", tracked[P.spellID] and P.spellID ~= nil, tr
 check("panel: chip ticked", P.track.tick:IsShown(), true)
 P.track:GetScript("OnClick")(P.track)
 check("panel: untracked again", tracked[P.spellID], nil)
+-- Reagents from the client (they follow hotfixes); AtlasLoot's when it gives none or half a list.
+local slot = function(id, n, kind) return { reagentType = kind or 1, required = true, quantityRequired = n, reagents = { { itemID = id } } } end
+local schematic = { reagentSlotSchematics = { slot(14047, 4), slot(14341, 1), slot(99, 1, 0) } }
+C_TradeSkillUI.GetRecipeSchematic = function() return schematic end
+ns.Panel.Refresh()
+check("panel: client's reagents", mats.rows[1].name:GetText() .. " / " .. mats.rows[2].name:GetText() .. " / " .. tostring(mats.rows[3] ~= nil and mats.rows[3].name:IsShown()), "4× Runecloth / 1× #14341 / false")
+schematic.reagentSlotSchematics[2].reagents = {}
+ns.Panel.Refresh()
+check("panel: half a list: AtlasLoot's", mats.rows[1].name:GetText(), "6× Runecloth")
 C_TradeSkillUI = nil
 check("panel: no prices yet: hint", mats:IsShown() and mats.hints[1]:GetText(), ns.L.MATS_NONE)
 -- The auction house: two Runecloth auctions (stacks of 20 at 2g, of 10 at 1g 50s).
