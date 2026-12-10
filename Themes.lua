@@ -21,9 +21,10 @@ local function look(text, bg, alpha, outline, rimSize)
     return { text = text, bg = bg, alpha = alpha, outline = outline or "OUTLINE", rimSize = rimSize or 1 }
 end
 
--- A framed theme's part: its accent (the library gives it none).
-local function framed(art, accent)
-    art.accent = accent
+-- A framed theme's part: its accent (the library gives it none), and
+-- optionally its own heading and muted colours (Themes.TitleColor, muted text).
+local function framed(art, accent, heading, muted)
+    art.accent, art.heading, art.muted = accent, heading, muted
     return art
 end
 
@@ -43,6 +44,10 @@ Themes.SPECS = Lib.Specs({
         art = look({ 0.95, 0.95, 0.96 }, { 0.039, 0.039, 0.039 }, 100) },
     -- A goblin workshop: sooty sheet metal, warning stripes along the top.
     GOBLIN = { art = framed(look({ 0.96, 0.92, 0.85 }, { 0, 0, 0 }, 0, nil, 2), { 0.95, 0.76, 0.19 }) },
+    -- Classic 2.0: the gold options windows' look. Slate in a band of hammered
+    -- gold, the title on a stretched slate band, gold headings over light text.
+    CLASSIC2 = { art = framed(look({ 0.96, 0.93, 0.86 }, { 0, 0, 0 }, 0, nil, 1), nil,
+        { 1, 0.82, 0 }, { 0.82, 0.8, 0.76 }) },
 }, true) -- the HD themes too, each from its base theme's part here
 -- Glass HD is there to show its glass: the dark fill over it at 60 % (Glass: 90 %).
 Themes.SPECS.GLASS_HD.art.alpha = 60
@@ -85,9 +90,10 @@ function Themes.Accent()
     return Lib.Accent(Themes.Current(), Themes.Color()) or art and art.accent or Themes.CLASSIC_GOLD
 end
 
--- A window title's colour: Classic's gold, else the theme's text colour.
+-- A window title's colour: Classic's gold, else the theme's heading or text colour.
 function Themes.TitleColor()
-    return Themes.Art() and Themes.TextColor() or Themes.CLASSIC_GOLD
+    local art = Themes.Art()
+    return art and (art.heading or Themes.TextColor()) or Themes.CLASSIC_GOLD
 end
 
 -- Fonts: the display face for headings, the body face for the rest (the

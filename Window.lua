@@ -48,7 +48,8 @@ local function colour(kind)
     if kind == "accent" then return ns.Themes.Accent() end
     if kind == "heading" then return ns.Themes.TitleColor() end
     local c = ns.Themes.TextColor()
-    if kind == "muted" then return { c[1], c[2], c[3], 0.62 } end
+    local art = ns.Themes.Art()
+    if kind == "muted" then return art and art.muted or { c[1], c[2], c[3], 0.62 } end
     return c
 end
 

@@ -784,7 +784,7 @@ check("wood HD: untinted", table.concat(ns.Themes.Tint(ns.Themes.Art()), ",", 1,
 check("still shown under Wood HD", ns.Window.IsShown(), true)
 -- The framed theme (LibForeverThemes 10): a frame outside the rim, a strip along the top.
 check("framed: offered after the others", table.concat(LibForeverThemes.MenuIds(
-    LibForeverThemes.SpecIds(ns.Themes.SPECS)), " ", 13), "GOBLIN")
+    LibForeverThemes.SpecIds(ns.Themes.SPECS)), " ", 13), "GOBLIN CLASSIC2")
 for _, f in ipairs({ "Fonts/Bungee-Regular.ttf", "Fonts/Rubik-Medium.ttf",
     "Themes/GoblinSoot.tga", "Themes/GoblinCopper.tga", "Themes/GoblinHazard.tga" }) do
     local fh = io.open(ROOT .. "/Libs/LibForeverThemes/Media/" .. f, "rb")
@@ -829,6 +829,29 @@ check("goblin font not taken: retried until it is", (win.title:GetFont()), bunge
 check("goblin font not taken: text drawn anew", table.concat(texts, "|"):find("^.*||") ~= nil, true)
 win.title.SetText = setText
 win.title.SetFont = setFont
+-- Classic 2.0 (LibForeverThemes 14): hammered gold frame, the slate title band
+-- stretched to the bar's full height, gold headings over light text, Friz throughout.
+for _, f in ipairs({ "Classic2Back", "Classic2Frame", "Classic2Banner" }) do
+    local fh = io.open(ROOT .. "/Libs/LibForeverThemes/Media/Themes/" .. f .. ".tga", "rb")
+    check("classic 2.0: shipped " .. f, fh ~= nil, true)
+    if fh then fh:close() end
+end
+check("classic 2.0 switches", ns.Themes.Switch("CLASSIC2"), true)
+M.RunTimers()
+check("classic 2.0: gold frame", win.frameStrips[1]:IsShown() and file(win.frameStrips[1]), "Classic2Frame")
+check("classic 2.0: backdrop untinted", file(win.themeBack) .. " "
+    .. table.concat(ns.Themes.Tint(ns.Themes.Art()), ",", 1, 3), "Classic2Back 1,1,1")
+check("classic 2.0: 1 px rim in the library's colour", win.rims[1]:IsShown() and ns.ThemeArt.WindowRim(), 1)
+check("classic 2.0: title band stretched, full height", file(bar.fill) .. " " .. bar.fill:GetHeight() .. " "
+    .. tostring(bar.fill:GetHorizTile()), "Classic2Banner " .. bar:GetHeight() .. " false")
+check("classic 2.0: no banner ends", bar.ends[1]:IsShown(), false)
+check("classic 2.0: title gold", table.concat(win.title._textColor, ",", 1, 3), "1,0.82,0")
+check("classic 2.0: muted text its own grey, opaque", table.concat(win.footer._textColor, ","), "0.82,0.8,0.76,1")
+check("classic 2.0: fonts", (win.title:GetFont()) .. " " .. ns.Themes.BodyFont(),
+    ns.Media.FontPath("Friz Quadrata") .. " Friz Quadrata")
+check("classic 2.0: names", ns.Locales.enUS.THEME_CLASSIC2 .. "/" .. ns.Locales.deDE.THEME_CLASSIC2 .. "/"
+    .. ns.Locales.enUS.THEME_COLOR_CLASSIC2_GOLD .. "/" .. ns.Locales.deDE.THEME_COLOR_CLASSIC2_GOLD,
+    "Classic 2.0/Klassisch 2.0/Gold/Gold")
 ns.Themes.Switch("PITWALL")
 check("pitwall after them: no frame, no ends", win.frameStrips[1]:IsShown() or bar.ends[1]:IsShown(), false)
 check("pitwall after them: the strip a colour again", bar.fill:GetHorizTile() == false and bar.fill._texColor ~= nil, true)
