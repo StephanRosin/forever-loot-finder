@@ -21,6 +21,7 @@ Media.lua
 Options\GoldArt.lua
 Options\Style.lua
 Themes.lua
+News.lua
 Corners.lua
 Border.lua
 ThemeArt.lua

@@ -111,7 +111,7 @@ end
 function Settings.Reset()
     local old = ns.DB()
     ForeverLootFinderDB = { language = old.language, theme = old.theme, themeColors = old.themeColors,
-        themeAdopted = old.themeAdopted, prices = old.prices }
+        themeAdopted = old.themeAdopted, prices = old.prices, newsSeen = old.newsSeen }
     ns.Rules.ResetWeights()   -- also forgets the profiles built with them
     Settings.Changed(nil)
 end

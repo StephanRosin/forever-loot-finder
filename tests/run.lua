@@ -149,6 +149,47 @@ section("Themes")
 check("first login wears the hub's theme", adopted, "PITWALL/" .. hubColor)
 check("only once", again, "CLASSIC")
 
+section("News")
+-- The suite's first load had no saved settings: a fresh install, told nothing.
+check("fresh install: not due", ns.News.Due(), false)
+M.Fire("LOADING_SCREEN_DISABLED")
+M.RunTimers()
+check("fresh install: no popup", #M.popups, 0)
+local savedDB, realShow = ForeverLootFinderDB, StaticPopup_Show
+StaticPopup_Show = function(which) realShow(which); return {} end
+-- An update: settings saved before the login.
+ForeverLootFinderDB = { themeAdopted = true }
+M.Fire("ADDON_LOADED", ADDON)
+check("update: due", ns.News.Due(), true)
+M.state.combat = true
+M.Fire("LOADING_SCREEN_DISABLED")
+M.RunTimers()
+check("in combat: not yet", #M.popups, 0)
+M.state.combat = false
+M.Fire("PLAYER_REGEN_ENABLED")
+local news = M.popups[1]
+check("after combat: shown", news and news.which, "FOREVERLOOTFINDER_NEWS")
+check("text with the addon's name", news and news.text:sub(1, 21), "Forever Loot Finder\n\n")
+check("button: Try it", StaticPopupDialogs.FOREVERLOOTFINDER_NEWS.button1, "Try it")
+check("seen", ns.News.Due(), false)
+M.Fire("LOADING_SCREEN_DISABLED")
+M.RunTimers()
+check("only once", #M.popups, 1)
+check("closing changes nothing", ns.Themes.Current(), "CLASSIC")
+StaticPopupDialogs.FOREVERLOOTFINDER_NEWS.OnAccept()
+check("Try it: Classic 2.0", ns.Themes.Current(), "CLASSIC2")
+-- Following the hub: its options, the theme here untouched.
+ns.Themes.Switch("CLASSIC")
+local hubOpened = false
+ForeverThemesHub = { Follows = function() return true end, OpenOptions = function() hubOpened = true end }
+StaticPopupDialogs.FOREVERLOOTFINDER_NEWS.OnAccept()
+check("following the hub: its options", hubOpened, true)
+check("following the hub: theme untouched", ns.Themes.Current(), "CLASSIC")
+ForeverThemesHub = nil
+check("reset keeps it seen", (function() ns.Settings.Reset(); return ns.News.Due() end)(), false)
+ForeverLootFinderDB, StaticPopup_Show = savedDB, realShow
+M.popups = {}
+
 section("Source")
 local listed = {}
 for _, id in ipairs(Source.WORLD_DROPS) do listed[id] = true end

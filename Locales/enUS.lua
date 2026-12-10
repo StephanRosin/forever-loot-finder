@@ -399,6 +399,8 @@ L.THEME_COLOR_FROST_HD_DEEP = "Deep"
 L.THEME_COLOR_FROST_HD_AURORA = "Aurora"
 L.THEME_REFUSED_COMBAT = "Themes cannot change in combat."
 L.THEME_REFUSED_UNKNOWN = "Unknown theme."
+L.NEWS_TEXT = "New theme: Classic 2.0 – the golden look of the new options windows: slate, hammered gold frames, ornate corners. Try it now, or pick it later under Options > Theme. Switch back any time."
+L.NEWS_TRY = "Try it"
 
 -- Shopping list
 L.TAB_LOOT = "Loot"
