@@ -786,6 +786,7 @@ local function build()
     bar:SetScript("OnDragStart", function() frame:StartMoving() end)
     bar:SetScript("OnDragStop", function() frame:StopMovingOrSizing() end)
     frame.bar = bar
+    frame.themeWatermark = true   -- the lists leave room below (Classic 2.0's filigree)
     ns.ThemeArt.BuildWindow(frame, bar)
     frame.title = Text(bar, 17, "heading")
     frame.title:SetText(L.ADDON_NAME)

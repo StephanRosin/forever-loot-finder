@@ -33,6 +33,16 @@ function ThemeArt.BuildWindow(frame, titleBar)
     titleBar.line:SetPoint("BOTTOMLEFT")
     titleBar.line:SetPoint("BOTTOMRIGHT")
     frame.clip = {}
+    -- Classic 2.0's big corners over the frame band (the top two on the title
+    -- bar, which covers the window's own art) and its faint filigree under all text.
+    frame.bigCorners = {}
+    for i = 1, 4 do frame.bigCorners[i] = (i <= 2 and titleBar or frame):CreateTexture(nil, "OVERLAY", nil, 7) end
+    frame.watermark = frame:CreateTexture(nil, "BORDER", nil, 0)
+    -- Refit on every size change (folding, resizing, the add dialog's suggestions);
+    -- a child of its own, as the note sets its window's OnSizeChanged itself.
+    local watch = CreateFrame("Frame", nil, frame)
+    watch:SetAllPoints(frame)
+    watch:SetScript("OnSizeChanged", function() ThemeArt.FitExtras(frame) end)
 end
 
 -- Classic's window (Forever Group Finder's defaults).
@@ -154,6 +164,51 @@ function ThemeArt.TextStart(height)
     return Lib.WedgeReach(height, height / 2) + Lib.TITLE_GAP
 end
 
+-- Big corners and filigree only on a window at least this high: not on one
+-- folded to its title bar; the add dialog (about 85 px) keeps them while typing.
+local BIG_H = 60
+local WATERMARK_MAX, WATERMARK_LIFT = 180, 24
+
+-- Classic 2.0's big corners (arms as wide as the frame band, at the band's
+-- outer corners) and, on a window that asks (frame.themeWatermark), the
+-- filigree low in the middle. Hidden under every other theme.
+function ThemeArt.FitExtras(frame)
+    local art = ns.Themes.Art() or {}
+    local big = frame:GetHeight() >= BIG_H
+    local large = big and art.ornamentLarge or nil
+    local o = art.frameSize or 0
+    for i, t in ipairs(frame.bigCorners) do
+        t:SetShown(large ~= nil)
+        if large then
+            local point, m = ns.Corners.POINTS[i], ns.Corners.COORDS[i]
+            t:ClearAllPoints()
+            t:SetPoint(point, frame, point, (i == 1 or i == 3) and -o or o, i <= 2 and o or -o)
+            local size = math.floor(o / art.ornamentLargeArm + 0.5)
+            t:SetSize(size, size)
+            t:SetTexture(Lib.Texture(large))
+            t:SetTexCoord(m[1], m[2], m[3], m[4])
+        end
+    end
+    local mark = big and frame.themeWatermark and art.watermark or nil
+    frame.watermark:SetShown(mark ~= nil)
+    if mark then
+        local size = math.min(frame:GetWidth() * 0.7, WATERMARK_MAX)
+        frame.watermark:ClearAllPoints()
+        frame.watermark:SetPoint("BOTTOM", frame, "BOTTOM", 0, WATERMARK_LIFT)
+        frame.watermark:SetSize(size, size)
+        frame.watermark:SetTexture(Lib.Texture(mark))
+        frame.watermark:SetAlpha(art.watermarkAlpha or 1)
+    end
+end
+
+-- The scroll at a heading line's right end (Classic 2.0): texture and width
+-- per height, or nil.
+function ThemeArt.HeadingEnd()
+    local art = ns.Themes.Art()
+    if not (art and art.headingEnd) then return nil end
+    return Lib.Texture(art.headingEnd), art.headingEndAspect
+end
+
 function ThemeArt.WindowRim()
     local art = ns.Themes.Art()
     return art and art.rimSize or 1
@@ -171,6 +226,7 @@ end
 function ThemeArt.StyleWindow(frame, titleBar)
     local art = ns.Themes.Art()
     local classic = art == nil
+    ThemeArt.FitExtras(frame)
     -- Classic's ring and shadow; a theme has its own rim (nothing drawn: style NONE, no shadow).
     ns.Border.Draw(frame, frame, { style = classic and "GOLD" or "NONE", size = 1, color = { 0, 0, 0, 1 },
         radius = classic and CLASSIC.radius or 0, shadow = classic, shadowSize = CLASSIC.shadowSize,

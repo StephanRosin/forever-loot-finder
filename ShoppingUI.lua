@@ -420,6 +420,7 @@ local function placeNote()
     note:ClearAllPoints()
     note:SetPoint("TOPLEFT", UIParent, "TOPLEFT", n.x, n.y)
     note:SetSize(n.w, n.min and NOTE_TITLE or n.h)
+    ns.ThemeArt.FitExtras(note)   -- folded: no big corners
     -- Minimised: the title only.
     note.list:SetShown(not n.min)
     note.grip:SetShown(not n.min)

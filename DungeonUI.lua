@@ -23,6 +23,8 @@ local UI -- ns.Window.UI, there once Window.lua has run
 
 local TITLE, PAD, CHIP_H, GAP = 26, 8, 22, 6   -- CHIP_H: Window.lua's chips
 local ROW, ROW_GAP, ICON, CAPTION = 36, 2, 28, 18
+-- How high Classic 2.0's scroll at the caption line's end is.
+local SCROLL_H = 8
 local TEXT_X, NAME_Y, WHERE_Y = (ROW - ICON) / 2 + ICON + 8, 5, 21   -- the row's two lines right of the icon
 local DELTA_W, THUMB_W, THUMB_MIN, GRIP = 40, 2, 16, 16
 local TOP = TITLE + GAP + CHIP_H + GAP          -- title, specs
@@ -298,10 +300,11 @@ end
 
 -- As high as the list, at most as the player sized it; a message has its own height.
 local function fit()
-    if folded() then return frame:SetHeight(TITLE) end
     local chrome = TOP + BOTTOM
-    if #items == 0 then return frame:SetHeight(chrome + MESSAGE_H) end
-    frame:SetHeight(math.max(MIN_H, math.min(store().h or DEFAULT.h, chrome + heightFrom(1))))
+    if folded() then frame:SetHeight(TITLE)
+    elseif #items == 0 then frame:SetHeight(chrome + MESSAGE_H)
+    else frame:SetHeight(math.max(MIN_H, math.min(store().h or DEFAULT.h, chrome + heightFrom(1)))) end
+    ns.ThemeArt.FitExtras(frame)   -- folded: no big corners
 end
 
 -- The specs as one bar; the window is never narrower than it.
@@ -388,6 +391,8 @@ local function build()
     list.caption.rule:SetHeight(1)
     list.caption.rule:SetPoint("LEFT", list.caption.text, "RIGHT", GAP, 0)
     list.caption.rule:SetPoint("RIGHT", list.caption, "RIGHT", 0, 0)
+    list.caption.ruleEnd = list.caption:CreateTexture(nil, "ARTWORK", nil, 1)
+    list.caption.ruleEnd:SetPoint("BOTTOMRIGHT", list.caption.rule, "RIGHT", 0, -1)
     list.thumb = U.fill(list, "OVERLAY")
     list.thumb:SetWidth(THUMB_W)
     list.message = U.Text(list, 11, "muted")
@@ -484,6 +489,13 @@ function DungeonUI.Restyle()
     frame.title:SetPoint("RIGHT", frame.fold, "LEFT", 0, 0)
     local m = U.colour("muted")
     frame.list.caption.rule:SetVertexColor(m[1], m[2], m[3], 0.35)
+    -- Classic 2.0's scroll at the caption line's end, its base on the line.
+    local scroll, endTex, aspect = frame.list.caption.ruleEnd, ns.ThemeArt.HeadingEnd()
+    scroll:SetShown(endTex ~= nil)
+    if endTex then
+        scroll:SetTexture(endTex)
+        scroll:SetSize(math.floor(SCROLL_H * aspect + 0.5), SCROLL_H)
+    end
     layoutSpecs()
     place()
     DungeonUI.Refresh()

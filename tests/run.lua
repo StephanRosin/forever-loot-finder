@@ -852,7 +852,25 @@ check("classic 2.0: fonts", (win.title:GetFont()) .. " " .. ns.Themes.BodyFont()
 check("classic 2.0: names", ns.Locales.enUS.THEME_CLASSIC2 .. "/" .. ns.Locales.deDE.THEME_CLASSIC2 .. "/"
     .. ns.Locales.enUS.THEME_COLOR_CLASSIC2_GOLD .. "/" .. ns.Locales.deDE.THEME_COLOR_CLASSIC2_GOLD,
     "Classic 2.0/Klassisch 2.0/Gold/Gold")
+-- LibForeverThemes 15: the options windows' ornaments.
+check("classic 2.0: title in the game's gold", table.concat(ns.Themes.Accent(), ",", 1, 3), "1,0.82,0")
+local corner = win.bigCorners[1]
+check("classic 2.0: the big corners", corner:IsShown() and file(corner), "Classic2CornerLarge")
+check("classic 2.0: arms as wide as the frame band", corner:GetWidth(), 22)
+check("classic 2.0: at the band's outer corner", table.concat(corner._points.TOPLEFT, ",", 3), "-6,6")
+check("classic 2.0: the right ones mirrored", table.concat(win.bigCorners[4]._texCoord, ","), "1,0,1,0")
+check("classic 2.0: filigree low in the window", win.watermark:IsShown() and file(win.watermark) .. " "
+    .. win.watermark:GetWidth() .. " " .. win.watermark:GetAlpha(), "Classic2Watermark 180 0.35")
+check("classic 2.0: heading end", ns.ThemeArt.HeadingEnd():match("[^\\]+$"), "Classic2HeadingEnd")
+local fullH = win:GetHeight()
+win:SetHeight(32)   -- folded to its title bar
+ns.ThemeArt.FitExtras(win)
+check("classic 2.0: no corners, no filigree on a bar", win.bigCorners[1]:IsShown() or win.watermark:IsShown(), false)
+win:SetHeight(fullH)
+ns.ThemeArt.FitExtras(win)
 ns.Themes.Switch("PITWALL")
+check("pitwall after them: no corners, filigree, heading end", win.bigCorners[1]:IsShown()
+    or win.watermark:IsShown() or ns.ThemeArt.HeadingEnd() ~= nil, false)
 check("pitwall after them: no frame, no ends", win.frameStrips[1]:IsShown() or bar.ends[1]:IsShown(), false)
 check("pitwall after them: the strip a colour again", bar.fill:GetHorizTile() == false and bar.fill._texColor ~= nil, true)
 check("pitwall after them: coins as they were", Prices.Money(10000), "1|cffffd700g|r")
@@ -1473,6 +1491,18 @@ do
     check("the switch is the setting", Settings.Get("dungeonAlternatives") and hasAlt, true)
     win.list:GetScript("OnMouseWheel")(win.list, -100)   -- they come last: to the list's end
     check("alternatives under their caption", win.list.caption:IsShown(), true)
+    check("caption line: no scroll under Classic", win.list.caption.ruleEnd:IsShown(), false)
+    ns.Themes.Switch("CLASSIC2")
+    check("caption line: Classic 2.0's scroll at its end", win.list.caption.ruleEnd:IsShown()
+        and file(win.list.caption.ruleEnd) .. " " .. win.list.caption.ruleEnd:GetWidth(), "Classic2HeadingEnd 33")
+    check("classic 2.0: the dungeon window's big corners", win.bigCorners[1]:IsShown(), true)
+    check("classic 2.0: no filigree on the dungeon window", win.watermark:IsShown(), false)
+    DUI.Fold()
+    check("classic 2.0: folded, no big corners", win.bigCorners[1]:IsShown(), false)
+    DUI.Fold()
+    check("classic 2.0: open, big corners again", win.bigCorners[1]:IsShown(), true)
+    ns.Themes.Switch("CLASSIC")
+    check("caption line: the scroll gone again", win.list.caption.ruleEnd:IsShown(), false)
     local last
     for _, r in ipairs(win.list.rows) do if r:IsShown() then last = r end end
     check("scrolled to the end: the last row is an alternative", last.entry.verdict, "ALT")
