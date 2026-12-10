@@ -14,9 +14,12 @@ local DIALOG = "FOREVERLOOTFINDER_NEWS"
 -- "Try it": the theme as the options' theme menu sets it (Themes.Switch, which
 -- repaints). While the hub sets this addon's theme, its options instead, as
 -- the options here offer then: the hub gives no way to set its theme.
+-- Clicked in combat: switched once it is over.
+local tryAfterCombat = false
 function News.Try()
     local Lib = LibForeverThemes
     if Lib.Follows(ADDON) then return Lib.Hub().OpenOptions() end
+    if InCombatLockdown() then tryAfterCombat = true; return end
     local ok, why = ns.Themes.Switch("CLASSIC2")
     if not ok and why then ns.Print(L["THEME_REFUSED_" .. why]) end
 end
@@ -60,4 +63,5 @@ end)
 
 ns.On("PLAYER_REGEN_ENABLED", function()
     if waiting then waiting = false; show() end
+    if tryAfterCombat then tryAfterCombat = false; News.Try() end
 end)

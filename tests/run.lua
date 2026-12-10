@@ -176,8 +176,12 @@ M.Fire("LOADING_SCREEN_DISABLED")
 M.RunTimers()
 check("only once", #M.popups, 1)
 check("closing changes nothing", ns.Themes.Current(), "CLASSIC")
+M.state.combat = true
 StaticPopupDialogs.FOREVERLOOTFINDER_NEWS.OnAccept()
-check("Try it: Classic 2.0", ns.Themes.Current(), "CLASSIC2")
+check("Try it in combat: not yet", ns.Themes.Current(), "CLASSIC")
+M.state.combat = false
+M.Fire("PLAYER_REGEN_ENABLED")
+check("Try it: Classic 2.0 after combat", ns.Themes.Current(), "CLASSIC2")
 -- Following the hub: its options, the theme here untouched.
 ns.Themes.Switch("CLASSIC")
 local hubOpened = false

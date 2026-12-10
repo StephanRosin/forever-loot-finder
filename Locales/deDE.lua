@@ -377,7 +377,7 @@ L.THEME_COLOR_FROST_HD_DEEP = "Tiefsee"
 L.THEME_COLOR_FROST_HD_AURORA = "Polarlicht"
 L.THEME_REFUSED_COMBAT = "Im Kampf lässt sich das Theme nicht wechseln."
 L.THEME_REFUSED_UNKNOWN = "Unbekanntes Theme."
-L.NEWS_TEXT = "Neues Theme: Klassisch 2.0 – der goldene Look der neuen Optionsfenster: Schiefer, Rahmen aus gehämmertem Gold, verzierte Ecken. Jetzt ausprobieren oder später unter Optionen > Theme wählen. Zurückwechseln geht jederzeit."
+L.NEWS_TEXT = "Neues Theme: Klassisch 2.0, im goldenen Stil der neuen Optionsfenster mit Schiefer, Rahmen aus gehämmertem Gold und verzierten Ecken. Jetzt ausprobieren oder später unter Optionen > Theme wählen. Zurückwechseln geht jederzeit."
 L.NEWS_TRY = "Ausprobieren"
 
 -- Einkaufsliste
