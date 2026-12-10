@@ -769,6 +769,15 @@ local function buildWorn()
     frame.worn = w
 end
 
+-- The settings gear: the theme's own embossed one untinted (dimmed until hovered), else Blizzard's.
+local GEAR = "Interface\\Buttons\\UI-OptionsButton"
+local function paintGear(hover)
+    local own = Lib.Icon(ns.Themes.Current(), "Gear")
+    local v = (own and not hover) and 0.85 or 1
+    frame.gear.icon:SetTexture(own or GEAR)
+    frame.gear.icon:SetVertexColor(v, v, v)
+end
+
 local function build()
     frame = CreateFrame("Frame", "ForeverLootFinderWindow", UIParent)
     frame:SetSize(WIDTH, HEIGHT)
@@ -797,8 +806,9 @@ local function build()
     frame.gear.icon = frame.gear:CreateTexture(nil, "ARTWORK")
     frame.gear.icon:SetSize(14, 14)
     frame.gear.icon:SetPoint("CENTER")
-    frame.gear.icon:SetTexture("Interface\\Buttons\\UI-OptionsButton")
     frame.gear:SetScript("OnClick", function() ns.Options.Toggle() end)
+    frame.gear:SetScript("OnEnter", function() paintGear(true) end)
+    frame.gear:SetScript("OnLeave", function() paintGear(false) end)
 
     -- Two tabs: the loot (everything below in body) and the shopping list.
     local body = CreateFrame("Frame", nil, frame)
@@ -1158,6 +1168,7 @@ function Window.Restyle()
     ns.DungeonUI.Restyle()
     if not frame then return end
     ns.ThemeArt.StyleWindow(frame, frame.bar)
+    paintGear()
     frame.title:ClearAllPoints()
     frame.title:SetPoint("LEFT", frame.bar, "LEFT", ns.ThemeArt.TextStart(TITLE_H) or PAD, 0)
     paintEdges(frame.search.edges, colour("muted"), 0.45)

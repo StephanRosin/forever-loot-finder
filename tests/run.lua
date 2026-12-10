@@ -862,6 +862,12 @@ check("classic 2.0: the right ones mirrored", table.concat(win.bigCorners[4]._te
 check("classic 2.0: filigree low in the window", win.watermark:IsShown() and file(win.watermark) .. " "
     .. win.watermark:GetWidth() .. " " .. win.watermark:GetAlpha(), "Classic2Watermark 180 0.35")
 check("classic 2.0: heading end", ns.ThemeArt.HeadingEnd():match("[^\\]+$"), "Classic2HeadingEnd")
+local gear = win.gear
+local function gearLook() return file(gear.icon) .. " " .. table.concat(gear.icon._vertex, ",", 1, 3) end
+check("classic 2.0: the embossed gear, untinted and dimmed", gearLook(), "Classic2IconGear 0.85,0.85,0.85")
+gear:GetScript("OnEnter")(gear)
+check("classic 2.0: the gear bright under the mouse", gearLook(), "Classic2IconGear 1,1,1")
+gear:GetScript("OnLeave")(gear)
 local fullH = win:GetHeight()
 win:SetHeight(32)   -- folded to its title bar
 ns.ThemeArt.FitExtras(win)
@@ -874,6 +880,9 @@ check("pitwall after them: no corners, filigree, heading end", win.bigCorners[1]
 check("pitwall after them: no frame, no ends", win.frameStrips[1]:IsShown() or bar.ends[1]:IsShown(), false)
 check("pitwall after them: the strip a colour again", bar.fill:GetHorizTile() == false and bar.fill._texColor ~= nil, true)
 check("pitwall after them: coins as they were", Prices.Money(10000), "1|cffffd700g|r")
+check("pitwall after them: Blizzard's gear in white", gearLook(), "UI-OptionsButton 1,1,1")
+gear:GetScript("OnEnter")(gear)
+check("pitwall after them: the gear unchanged under the mouse", gearLook(), "UI-OptionsButton 1,1,1")
 ns.Themes.Switch("CLASSIC")
 check("classic after them: no frame", win.frameStrips[1]:IsShown(), false)
 -- A theme the library dropped (Azeroth, LibForeverThemes 13) still saved: drawn as Classic.
