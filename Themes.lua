@@ -108,10 +108,13 @@ function Themes.BodyFont()
     return "Friz Quadrata", 0
 end
 
+-- Classic's grey; the options window's text colour is warmer now.
+local CLASSIC_TEXT = { 0.90, 0.90, 0.90, 1 }
+
 -- The text colour and outline of the window's body text.
 function Themes.TextColor()
     local art = Themes.Art()
-    return art and art.text or ns.Style.COLORS.text
+    return art and art.text or CLASSIC_TEXT
 end
 
 function Themes.Outline()

@@ -25,4 +25,6 @@ cp -r "$HERE/Media/Professions" "$TARGET/Media/"
 cp -r "$HERE/Media/Frame" "$TARGET/Media/"
 # The sort icon (Forever Quest Log's own drawing).
 cp "$HERE/Media/IconSort.tga" "$TARGET/Media/"
+# The options window's gold art (ForeverBuffWheel/tools/make_gold).
+cp -r "$HERE/Media/Gold" "$TARGET/Media/"
 echo "Installed to $TARGET"

@@ -18,6 +18,7 @@ Locales\deDE.lua
 Settings.lua
 Locale.lua
 Media.lua
+Options\GoldArt.lua
 Options\Style.lua
 Themes.lua
 Corners.lua
