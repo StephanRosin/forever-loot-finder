@@ -272,18 +272,20 @@ local tok
 for _, d in ipairs(Source.ByItem(130)) do if d.questID == 9 then tok = d end end
 check("quest rewards: raid zones from AtlasLoot's MapIDs", tok and tok.raid, true)
 -- A raid's token quest of the other side is none (faction checked like any quest's).
-local function hasRaidQuest(side)
+local function hasRaidQuest(side, here)
     ns.QUEST_REWARDS = { { 9, "Token Turn-in", 2717, side, 60, {}, { 130 } } }
     Source.Reset()
     Source.Load()
     for _, e in ipairs(ns.Filter.Run(ns.Filter.Options({ raids = true, dungeons = false, quests = false, crafting = false,
-        world = false, vendors = false, better = false }))) do
+        world = false, vendors = false, better = false, here = here }))) do
         for _, d in ipairs(e.drops) do if d.questID == 9 then return true end end
     end
     return false
 end
 check("raid token quest: own side listed", hasRaidQuest(1), true)
 check("raid token quest: the other side's not", hasRaidQuest(2), false)
+check("raid token quest here: own side", hasRaidQuest(1, { name = "Area2717", id = 0 }), true)
+check("raid token quest here: the other side's not", hasRaidQuest(2, { name = "Area2717", id = 0 }), false)
 ns.QUEST_REWARDS = wq
 Source.Reset()
 Source.Load()
@@ -328,10 +330,6 @@ check("rep: goods by standing and side, sets as pieces, no unobtainable", table.
     "19325 Alterac Valley Exalted Alliance; 19325 Alterac Valley Exalted Horde; 272705 Class Sets Druid Alliance; "
     .. "272709 Class Sets Druid Alliance; 275968 The Watchers Friendly nil")
 check("rep: no place on the map", Source.Place(rep[1]), nil)
--- Collections: several tables, unobtainable sections skipped.
-local w = Source.ReadWorld({ items = { { [1] = { { 1, 501 } } } } }, false,
-    { items = { { name = "Unobtainable", [1] = { { 1, 502 } } }, { [1] = { { 1, 503 }, { 2, 501 } } } } })
-check("world: several tables, unobtainable out", #w == 2 and w[1].item == 501 and w[2].item == 503, true)
 -- Gathering tables list herbs, not recipe spells.
 local gather = Source.ReadCrafting({ GetItemTableType = repModule.GetItemTableType,
     Herbalism = { name = "Herbalism", TableType = 1, items = { { [1] = { { 1, 7001 } } } } } }, AtlasLoot.Data.Profession)
@@ -1355,6 +1353,16 @@ do
     check("dynamic: at the cap new hit is worthless", Rules.Points("CASTER", { HIT = 20 }, "MAGE", Rules.HitRoom("CASTER", "MAGE", {})), 0)
     check("dynamic: worn hit counts at the cap", near(Rules.Points("CASTER", { HIT = 20 }, "MAGE"), 20 * B / 100 / 0.99 / 10), true)
     check("dynamic: melee crit from swing damage", near(Rules.Points("MELEE", { CRIT = 14 }, "MAGE"), 120 * 7 * 0.01 / 1.05 * 0.5), true)
+    -- A fire mage's nuke is Fireball, though frost has more spell power; destruction crits for 200%.
+    local cs = C_Spell
+    C_Spell = { GetSpellInfo = function(id) return ({ [116] = { name = "Frostbolt", spellID = 116 }, [133] = { name = "Fireball", spellID = 133 },
+        Frostbolt = { spellID = 116 }, Fireball = { spellID = 133 } })[id] end,
+        GetSpellDescription = function(id) return id == 133 and "Hurls a fiery ball causing 596 to 760 Fire damage." or
+            "Launches a bolt of frost, causing 486 to 528 Frost damage." end }
+    check("nuke: a fire mage's Fireball", Rules.Nuke("MAGE", "FIRE").school, 3)
+    check("nuke: without a spec the most spell power", Rules.Nuke("MAGE").school, 5)
+    C_Spell = cs
+    check("crit damage: destruction's 200%", Rules.SPEC_CRIT_DAMAGE["WARLOCK:DESTRO"], 2)
     -- Enhancement: hit and crit as wowsims weighs them (spells and weapons), not the white swing's.
     M.state.class = "SHAMAN"
     ns.CharDB().spec = "ENH"

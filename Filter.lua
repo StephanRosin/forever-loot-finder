@@ -272,7 +272,7 @@ function Filter.Run(o)
                 if global then
                     wanted = true
                 elseif o.here then
-                    wanted = ns.Source.IsHere(d, o.here)
+                    wanted = ns.Source.IsHere(d, o.here) and not (d.raidQuest and not questFor(d))
                 elseif d.world then
                     wanted = o.world
                 elseif d.vendor then

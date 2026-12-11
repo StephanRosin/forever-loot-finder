@@ -22,9 +22,7 @@ ns.Source = Source
 local drops, byItem, sourceName, journalByNpc, journalKeysByNpc
 local MODULE, CORE = "AtlasLootClassic_DungeonsAndRaids", "AtlasLootClassic"
 local CRAFT_MODULE = "AtlasLootClassic_Crafting"
-local WORLD_MODULE = "AtlasLootClassic_Collections"
--- Collections' tables of gear from no one boss: world epics, legendaries, events with gear.
-local WORLD_TABLES = { "WorldEpics", "ForeverLegendaries", "Legendarys", "ElementalInvasions", "GurubashiArena" }
+local WORLD_MODULE, WORLD_TABLE = "AtlasLootClassic_Collections", "WorldEpics"
 -- Reputation and PvP vendors' goods.
 local REP_MODULES = { "AtlasLootClassic_Factions", "AtlasLootClassic_PvP" }
 -- AtlasLoot's token types whose contents are the item: "Token for..." (and with its description).
@@ -179,24 +177,20 @@ function Source.ReadVendor()
     return list
 end
 
--- AtlasLoot's world tables (Collections: world epics, legendaries, events) and the list above:
--- drops of no one boss, anywhere.
-function Source.ReadWorld(...)
+-- AtlasLoot's world epics (Collections) and the list above: drops of no one boss, anywhere.
+function Source.ReadWorld(content)
     local list, seen = {}, {}
     for _, id in ipairs(Source.WORLD_DROPS) do
         seen[id] = true
         list[#list + 1] = { item = id, instance = "", world = true, raid = false }
     end
-    for i = 1, select("#", ...) do
-        local content = select(i, ...)
-        for _, section in ipairs(type(content) == "table" and content.items or {}) do
-            if type(section) == "table" and not sectionSkipped(section.name) then
-                bossItems(section, function(id)
-                    if seen[id] then return end
-                    seen[id] = true
-                    list[#list + 1] = { item = id, instance = "", world = true, raid = false }
-                end)
-            end
+    for _, section in ipairs(type(content) == "table" and content.items or {}) do
+        if type(section) == "table" then
+            bossItems(section, function(id)
+                if seen[id] then return end
+                seen[id] = true
+                list[#list + 1] = { item = id, instance = "", world = true, raid = false }
+            end)
         end
     end
     return list
@@ -510,9 +504,7 @@ function Source.Load()
         module = db and db[MODULE]
         local prof = AtlasLoot.Data and AtlasLoot.Data.Profession
         crafting = db and db[CRAFT_MODULE] and prof and Source.ReadCrafting(db[CRAFT_MODULE], prof)
-        local tables = {}
-        for i, name in ipairs(WORLD_TABLES) do tables[i] = db and db[WORLD_MODULE] and db[WORLD_MODULE][name] or false end
-        world = Source.ReadWorld(unpack(tables, 1, #WORLD_TABLES))
+        world = Source.ReadWorld(db and db[WORLD_MODULE] and db[WORLD_MODULE][WORLD_TABLE])
         for _, name in ipairs(REP_MODULES) do
             for _, d in ipairs(db and db[name] and Source.ReadRep(db[name]) or {}) do rep[#rep + 1] = d end
         end

@@ -401,8 +401,9 @@ function Rules.Nuke(class, spec)
     return best
 end
 
--- A crit's damage over a hit's (wowsims, sim/core/spell.go): spells 1.5, attacks 2; talents that
--- add the whole bonus again (Ice Shards, Ruin, Elemental Fury, Vengeance) make a spell's 2.
+-- A crit's damage over a hit's: spells 1.5, attacks 2 (wowsims, sim/core/spell.go). Talents that
+-- add the whole bonus again make a spell's 2 (Ruin there; Ice Shards, Elemental Fury, Vengeance
+-- as Classic's talent texts say).
 Rules.CRIT_DAMAGE = { CASTER = 1.5, MELEE = 2, RANGED = 2 }
 Rules.SPEC_CRIT_DAMAGE = { ["MAGE:FROST"] = 2, ["WARLOCK:DESTRO"] = 2, ["WARLOCK:SMRUIN"] = 2, ["SHAMAN:ELE"] = 2,
     ["DRUID:BALANCE"] = 2 }
