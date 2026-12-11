@@ -1156,6 +1156,8 @@ Rules.Choose("DRUID", "CAT")
 check("arcane damage: not a cat's", (Rules.ForRole("MELEE", { AGI = 10, ARCANEDMG = 20 }, "DRUID")), false)
 Rules.Choose("MAGE", "ARCANE"); Rules.Choose("DRUID", "BALANCE"); Rules.Choose("PALADIN", "HOLY")
 -- Weapons, wants and trinkets of the review (issue #1).
+check("tribal guardian: an off-hand weapon with defense is a rogue's", (Rules.ForRole("MELEE", { ODPS = 41.4, DEF = 7, ARMOR = 100 }, "ROGUE")), true)
+check("defense armour: still no rogue's", (Rules.ForRole("MELEE", { AGI = 10, DEF = 7 }, "ROGUE")), false)
 check("polearm: druids learn it in Forever", Rules.CanWear("DRUID", Rules.WEAPON, 6, "INVTYPE_2HWEAPON"), true)
 Rules.Choose("HUNTER", "WEAVE")
 check("weave: a strength two-hander", (Rules.ForRole("RANGED", { STR = 20, DPS = 40 }, "HUNTER")), true)

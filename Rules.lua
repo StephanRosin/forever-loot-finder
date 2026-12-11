@@ -188,9 +188,11 @@ Rules.PROFILES = {
     },
     MELEE = {
         weights = { STR = 1, AGI = 1, AP = 0.5, HIT = 1.2, CRIT = 1, STA = 0.2, DPS = 3, ODPS = 1 },
-        -- Tank stats make it a tank's item, not a damage dealer's.
+        -- Tank stats make it a tank's item, not a damage dealer's; a weapon stays one for its
+        -- damage (Dal'Rend's Tribal Guardian: defense, off-hand DPS, the set's attack power).
         want = set({ "AP", "STR", "AGI", "HIT", "CRIT", "DPS", "ODPS" }),
         exclude = set(MAGICAL, { "DEF", "DODGE", "PARRY", "BLOCK", "BLOCKVAL" }),
+        weaponKeeps = set({ "DEF", "DODGE", "PARRY" }),
     },
     RANGED = {
         weights = { AGI = 1, RAP = 0.5, AP = 0.5, HIT = 1.2, RHIT = 1.2, CRIT = 1, RCRIT = 1, INT = 0.2, MP5 = 0.5,
@@ -277,7 +279,7 @@ function Rules.SpecProfile(class, id, plain)
     local b = Rules.PROFILES[role]
     local o = Rules.CLASS_PROFILES[class] and Rules.CLASS_PROFILES[class][role] or {}
     local p = { weights = {}, want = {}, exclude = {}, main = b.main, schools = Rules.SpecSchools(class, id),
-        healingItemsOut = b.healingItemsOut or o.healingItemsOut, noMana = o.noMana }
+        healingItemsOut = b.healingItemsOut or o.healingItemsOut, noMana = o.noMana, weaponKeeps = b.weaponKeeps }
     for _, f in ipairs({ "weights", "want", "exclude" }) do
         for k, v in pairs(b[f]) do p[f][k] = v end
         for k, v in pairs(o[f] or {}) do p[f][k] = v or nil end
@@ -753,7 +755,8 @@ function Rules.ForRole(role, stats, class, room)
         if s then
             if own[s] then fits = true else foreign = true end
         else
-            if p.exclude[k] then return false, 0, 0 end
+            local weaponKept = p.weaponKeeps and p.weaponKeeps[k] and ((stats.DPS or 0) > 0 or (stats.ODPS or 0) > 0)
+            if p.exclude[k] and not weaponKept then return false, 0, 0 end
             if p.want[k] and v > 0 then fits = true end   -- a stat taken away (Mindtap's intellect) is no reason
         end
     end
