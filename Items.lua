@@ -137,7 +137,7 @@ function Items.Full(item)
         item.stats, item.otherStats, item.bonusArmor = stats(link)
         ns.Rules.HandDps(item.stats, item.equipLoc)
         item.onUse = ns.Rules.AddUse(item.id, item.stats)
-        if ns.Rules.HasStats(item.stats) then
+        if ns.Rules.HasStats(item.stats, item.onUse) then
             item.effects = {}
         else
             item.effects, item.classes, item.skill = effects(item.id)
@@ -213,8 +213,8 @@ function Items.Worn(invSlot)
     return owned(GetInventoryItemLink and GetInventoryItemLink("player", invSlot), invSlot)
 end
 
--- What can be worn of the bags' contents (backpack and bags), as Items.Worn gives it.
--- shortcut: a one-hander in the bags counts its DPS as a main hand's, also against off hands.
+-- What can be worn of the bags' contents (backpack and bags), as Items.Worn gives it
+-- (a one-hander's DPS as a main hand's: Filter.Options weighs it for the off hand).
 function Items.InBags()
     local C, list = C_Container, {}
     if not (C and C.GetContainerNumSlots and C.GetContainerItemLink) then return list end
@@ -265,7 +265,7 @@ events:SetScript("OnEvent", function(_, _, id, ok)
         if not item.failed then item.failed = true; notify() end
     elseif not item.loaded then
         if Items.Full(item).loaded then notify() end
-    elseif not ns.Rules.HasStats(item.stats) and Items.Retry(item) then
+    elseif not ns.Rules.HasStats(item.stats, item.onUse) and Items.Retry(item) then
         notify()
     end
 end)

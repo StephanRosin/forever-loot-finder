@@ -262,10 +262,10 @@ function Panel.Show(parent, entry, onClose)
     panel.onClose, panel.entry, panel.parent = onClose, entry, parent
     local drop, place = pick(entry)
     panel.title:SetText(place and place.name or drop.world and L.WORLD_DROP or drop.instance)
-    panel.location:SetText(place and place.location or drop.world and L.WORLD_WHERE or drop.zoneQuest and not drop.raid and L.QUEST or (drop.raid and L.RAID or L.DUNGEON))
+    panel.location:SetText(place and place.location or drop.world and L.WORLD_WHERE or drop.rep and L.REP_WHERE or drop.zoneQuest and not drop.raid and L.QUEST or (drop.raid and L.RAID or L.DUNGEON))
     showMap(place)
     local model = panel.model
-    panel.map:SetShown(not drop.craft and not drop.world)
+    panel.map:SetShown(not drop.craft and not drop.world and not drop.rep)
     panel.who:ClearAllPoints()
     local artName = drop.craft and Panel.ArtFor(drop.prof)
     local art = panel.art
@@ -274,7 +274,7 @@ function Panel.Show(parent, entry, onClose)
     end
     art.name, art.frame, art.t = artName, nil, 0
     art:SetShown(artName ~= nil)
-    local above = artName and art or drop.craft and panel.recipe or drop.world and panel.location or panel.entrance
+    local above = artName and art or drop.craft and panel.recipe or (drop.world or drop.rep) and panel.location or panel.entrance
     panel.who:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -12)
     panel.who:SetPoint("TOPRIGHT", above, "BOTTOMRIGHT", 0, -12)
     panel.mats:SetShown(drop.craft == true)
@@ -297,6 +297,12 @@ function Panel.Show(parent, entry, onClose)
         local price, at = ns.Prices.Get(drop.item)
         panel.who:SetText(price and L.AH_PRICE:format(ns.Prices.Money(price)) or L.AH_NONE)
         panel.whoDetail:SetText(price and at and L.MATS_AGE:format(ns.Prices.Age(at)) or "")
+        model:Hide()
+    elseif drop.rep then
+        -- A faction's or battleground's goods: the standing or kind AtlasLoot lists them under.
+        panel.entrance:SetText("")
+        panel.who:SetText(drop.standing or "")
+        panel.whoDetail:SetText("")
         model:Hide()
     elseif drop.vendor then
         panel.who:SetText(L.VENDOR_NAME:format(drop.vendor))

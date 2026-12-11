@@ -271,6 +271,19 @@ Source.Load()
 local tok
 for _, d in ipairs(Source.ByItem(130)) do if d.questID == 9 then tok = d end end
 check("quest rewards: raid zones from AtlasLoot's MapIDs", tok and tok.raid, true)
+-- A raid's token quest of the other side is none (faction checked like any quest's).
+local function hasRaidQuest(side)
+    ns.QUEST_REWARDS = { { 9, "Token Turn-in", 2717, side, 60, {}, { 130 } } }
+    Source.Reset()
+    Source.Load()
+    for _, e in ipairs(ns.Filter.Run(ns.Filter.Options({ raids = true, dungeons = false, quests = false, crafting = false,
+        world = false, vendors = false, better = false }))) do
+        for _, d in ipairs(e.drops) do if d.questID == 9 then return true end end
+    end
+    return false
+end
+check("raid token quest: own side listed", hasRaidQuest(1), true)
+check("raid token quest: the other side's not", hasRaidQuest(2), false)
 ns.QUEST_REWARDS = wq
 Source.Reset()
 Source.Load()
@@ -279,6 +292,69 @@ local noId = { { item = 1, boss = "Toof" }, { item = 2, boss = "Boss Kof" }, { i
 Source.FillNpcIDs(noId, { DB = { X = { bosses = { { name = "Toof", npcID = 264773, aliases = { "Boss Kof" } } } } } })
 check("npc id from the journal by name, alias, none", ("%s %s %s"):format(noId[1].npcID, noId[2].npcID, tostring(noId[3].npcID)),
     "264773 264773 nil")
+
+-- Raid tokens (Forever's Tier 1): AtlasLoot's "Token for..." lists class icons, pieces and gaps.
+local tokens = {
+    GetTokenType = function(id) return ({ [279031] = 6, [5000] = 3 })[id] end,
+    GetTokenData = function(id) return ({ [279031] = { "druid.tga", 280998, 280992, 0, "hunter.tga", 280898 },
+        [5000] = { 6001 } })[id] end,
+}
+local tokenDrops = { { item = 279031, boss = "Onyxia", raid = true, rate = 20 }, { item = 5000, boss = "X" } }
+local tc = Source.TokenContents(tokenDrops, tokens)
+check("tokens: pieces without icons and gaps", tc[279031] and table.concat(tc[279031], " "), "280998 280992 280898")
+check("tokens: other kinds stay", tc[5000], nil)
+local pieces = Source.Unbox(tokenDrops, tc)
+check("tokens: the pieces drop from the token's boss", ("%d %d %s %s"):format(#pieces, pieces[1].item, pieces[1].boss,
+    pieces[1].rate), "4 280998 Onyxia 20")
+check("tokens: without AtlasLoot's tokens nothing", Source.TokenContents(tokenDrops, nil), nil)
+-- Reputation and PvP: Alliance and Horde lists side by side, set tables of set ids.
+local repModule = {
+    GetDifficultyByName = function(_, name) return ({ alliance = 2, horde = 3 })[name] end,
+    GetItemTableType = function(_, t) return ({ { "Item" }, { "Set" } })[t] end,
+    Watchers = { name = "The Watchers", items = { { name = "Friendly", [1] = { { 1, 275968 } } },
+        { name = "Unobtainable", [1] = { { 1, 9999 } } } } },
+    AV = { name = "Alterac Valley", items = { { name = "Exalted", [2] = { { 1, "f730rep8" }, { 2, 19325 } },
+        [3] = { { 2, 19325 } } } } },
+    Sets = { name = "Class Sets", TableType = 2, items = { { name = "Druid", [2] = { { 1, 381 } } } } },
+}
+local al = AtlasLoot.Data.ItemSet
+AtlasLoot.Data.ItemSet = { GetSetItems = function(id) return id == 381 and { 272709, 272705 } or nil end }
+local rep = Source.ReadRep(repModule)
+AtlasLoot.Data.ItemSet = al
+local byRep = {}
+for _, d in ipairs(rep) do byRep[#byRep + 1] = ("%d %s %s %s"):format(d.item, d.instance, d.standing, tostring(d.faction)) end
+table.sort(byRep)
+check("rep: goods by standing and side, sets as pieces, no unobtainable", table.concat(byRep, "; "),
+    "19325 Alterac Valley Exalted Alliance; 19325 Alterac Valley Exalted Horde; 272705 Class Sets Druid Alliance; "
+    .. "272709 Class Sets Druid Alliance; 275968 The Watchers Friendly nil")
+check("rep: no place on the map", Source.Place(rep[1]), nil)
+-- Collections: several tables, unobtainable sections skipped.
+local w = Source.ReadWorld({ items = { { [1] = { { 1, 501 } } } } }, false,
+    { items = { { name = "Unobtainable", [1] = { { 1, 502 } } }, { [1] = { { 1, 503 }, { 2, 501 } } } } })
+check("world: several tables, unobtainable out", #w == 2 and w[1].item == 501 and w[2].item == 503, true)
+-- Gathering tables list herbs, not recipe spells.
+local gather = Source.ReadCrafting({ GetItemTableType = repModule.GetItemTableType,
+    Herbalism = { name = "Herbalism", TableType = 1, items = { { [1] = { { 1, 7001 } } } } } }, AtlasLoot.Data.Profession)
+check("crafting: gathering tables are no recipes", #gather, 0)
+-- Onyxia's head: handed in in a city, Onyxia's reward.
+local wq2 = ns.QUEST_REWARDS
+ns.QUEST_REWARDS = { { 7491, "For All To See", 1637, 2, 60, { 18406 }, {} } }
+local head = Source.ReadQuests({}, {})[1]
+check("head quest: the raid's", ("%s %s %s"):format(head.instance, tostring(head.raid), tostring(head.raidQuest)),
+    "Onyxia's Lair true true")
+ns.QUEST_REWARDS = wq2
+-- Here: AtlasLoot's name without the apostrophe, a raid's token quest, the journal's page of the boss.
+check("here: name without punctuation", Source.IsHere({ boss = "Onyxia", instance = "Onyxias Lair" },
+    { name = "Onyxia's Lair", id = 249 }), true)
+check("here: a raid's token quest", Source.IsHere({ raidQuest = true, instance = "Onyxia's Lair" },
+    { name = "Onyxia's Lair", id = 249 }), true)
+check("here: a quest elsewhere is not", Source.IsHere({ quest = "Q", instance = "Onyxia's Lair" },
+    { name = "Onyxia's Lair", id = 249 }), false)
+local dm = Source.ByItem(102)[1]
+check("here: by the journal's page of the boss", Source.IsHere({ boss = dm.boss, instance = "Old Name", npcID = dm.npcID },
+    { name = "New Name", id = 1, journal = "The Deadmines" }), true)
+check("here: another place's boss is not", Source.IsHere({ boss = "Onyxia", instance = "Mount Hyjal", npcID = 1 },
+    { name = "Hyjal Summit", id = 3000 }), false)
 
 section("Priest, healer and caster")
 local list, unknown = run({})
@@ -510,6 +586,13 @@ M.state.carried = { 101 }
 M.state.worn = {}
 got = ids(run({ slot = "FINGER", better = true, bags = true }))
 check("one ring carried, two places: still all upgrades", got[102] and got[102].verdict, "UPGRADE")
+-- A one-hander carried for the off hand weighs its DPS as an off hand's.
+M.items[214] = item("Spare Dagger", 3, 60, 55, "INVTYPE_WEAPON", 2, 15, { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 40 })
+M.state.carried, M.state.class = { 214 }, "ROGUE"
+local spare
+for _, w in ipairs(Filter.Options({}).worn(Rules.SLOT.OFFHAND)) do if w.bag then spare = w end end
+check("carried one-hander: off hand DPS against off hands", spare and ("%s %s"):format(tostring(spare.stats.DPS), spare.stats.ODPS), "nil 40")
+M.state.class = "PRIEST"
 M.state.carried = nil
 Settings.SetSpec("DISC")
 
@@ -1051,6 +1134,7 @@ check("loading: the list", #ns.Window.Entries() > 0, true)
 -- Roles per class (the probe cases of the rule review).
 local boots = Rules.Stats({ ITEM_MOD_STAMINA_SHORT = 21, ITEM_MOD_SPIRIT_SHORT = 18, ITEM_MOD_FROST_DAMAGE_DONE_SHORT = 20,
     RESISTANCE0_NAME = 69 })
+Rules.Choose("MAGE", "FROST")   -- schools are a spec's: a frost mage's frost
 check("frost boots: mage caster", (Rules.ForRole("CASTER", boots, "MAGE")), true)
 check("frost boots: not a bear's", (Rules.ForRole("TANK", boots, "DRUID")), false)
 check("frost boots: not a priest's heal", (Rules.ForRole("HEAL", boots, "PRIEST")), false)
@@ -1061,6 +1145,41 @@ check("frost and shadow: a shadow priest's", (Rules.ForRole("CASTER", winter, "P
 check("frost and shadow: counts the shadow", select(2, Rules.ForRole("CASTER", winter, "PRIEST")) > select(2, Rules.ForRole("CASTER", { INT = 12, ARMOR = 81 }, "PRIEST")), true)
 check("frost only: still not a priest's", (Rules.ForRole("CASTER", { INT = 12, FROSTDMG = 40 }, "PRIEST")), false)
 check("school damage as spell damage", frostMain, 20)
+Rules.Choose("MAGE", "FIRE")
+check("frost boots: not a fire mage's", (Rules.ForRole("CASTER", boots, "MAGE")), false)
+Rules.Choose("DRUID", "BALANCE")
+check("balance: arcane by its share", select(3, Rules.ForRole("CASTER", { ARCANEDMG = 100 }, "DRUID")), 68)
+check("balance: nature by its share", select(3, Rules.ForRole("CASTER", { NATUREDMG = 100 }, "DRUID")), 32)
+Rules.Choose("PALADIN", "UNSEALED")
+check("holy damage: a ret paladin's", (Rules.ForRole("MELEE", { STR = 10, HOLYDMG = 20 }, "PALADIN")), true)
+check("holy damage: counts as spell damage", select(2, Rules.ForRole("MELEE", { HOLYDMG = 20 }, "PALADIN")), 20 * 1.18)
+check("spell hit: a ret paladin's too", (Rules.ForRole("MELEE", { STR = 10, SHIT = 10 }, "PALADIN")), true)
+Rules.Choose("DRUID", "CAT")
+check("arcane damage: not a cat's", (Rules.ForRole("MELEE", { AGI = 10, ARCANEDMG = 20 }, "DRUID")), false)
+Rules.Choose("MAGE", "ARCANE"); Rules.Choose("DRUID", "BALANCE"); Rules.Choose("PALADIN", "HOLY")
+-- Weapons, wants and trinkets of the review (issue #1).
+check("polearm: druids learn it in Forever", Rules.CanWear("DRUID", Rules.WEAPON, 6, "INVTYPE_2HWEAPON"), true)
+Rules.Choose("HUNTER", "WEAVE")
+check("weave: a strength two-hander", (Rules.ForRole("RANGED", { STR = 20, DPS = 40 }, "HUNTER")), true)
+Rules.Choose("HUNTER", "TURRET")
+check("turret: not", (Rules.ForRole("RANGED", { STR = 20, DPS = 40 }, "HUNTER")), false)
+check("bear: feral attack power wanted", Rules.SpecProfile("DRUID", "BEAR").want.FAP, true)
+check("bear: classic weights to choose", Rules.CLASSIC["DRUID:BEAR"], true)
+local use = {}
+Rules.AddUse(13965, use)
+check("on use: 5% crit as rating", use.CRIT, 70 * 20 / 300 * Rules.USE_SHARE)
+use = {}
+Rules.AddUse(272438, use)
+check("on use: Weakness Analyzer's crit once", use.SCRIT, nil)
+use = {}
+Rules.AddUse(21180, use)
+check("on use: generic attack power is AP alone", use.RAP, nil)
+use = {}
+Rules.AddUse(11811, use)
+check("on use: armour alone is no stat", Rules.HasStats(use), false)
+check("on use: armour from a Use: is", Rules.HasStats(use, true), true)
+check("damage range: thousands separator", table.concat({ Rules.DamageRange("Causes |cffffffff1,047|r to 1,229 Frost damage.") }, " "),
+    "1047 1229")
 local bear = Rules.Stats({ ITEM_MOD_STAMINA_SHORT = 15, ITEM_MOD_AGILITY_SHORT = 10, RESISTANCE0_NAME = 200 })
 local cat = Rules.Stats({ ITEM_MOD_STRENGTH_SHORT = 15, ITEM_MOD_AGILITY_SHORT = 15, RESISTANCE0_NAME = 100 })
 check("bear tank: armour counts", select(2, Rules.ForRole("TANK", bear, "DRUID")) > select(2, Rules.ForRole("TANK", cat, "DRUID")), true)
@@ -1224,7 +1343,8 @@ do
     check("dynamic: hit 6% short", Rules.char.CASTER.missing, 6)
     check("dynamic: 2% hit counts in full", near(Rules.Points("CASTER", { HIT = 20 }, "MAGE", 60), 20 * B / 100 / 0.93 / 10), true)
     check("dynamic: hit over the cap is lost", near(Rules.Points("CASTER", { HIT = 100 }, "MAGE", 60), 60 * B / 100 / 0.93 / 10), true)
-    check("dynamic: crit from damage", near(Rules.Points("CASTER", { SCRIT = 14 }, "MAGE"), B / 100 / 1.1), true)
+    -- Spells crit for 150%: half a hit more in 1 + 10% x 0.5.
+    check("dynamic: crit from damage", near(Rules.Points("CASTER", { SCRIT = 14 }, "MAGE"), B / 100 * 0.5 / 1.05), true)
     check("dynamic: other classes keep fixed weights", Rules.Points("CASTER", { HIT = 10 }, "WARLOCK"), 7)
     check("dynamic: room from worn and missing", Rules.HitRoom("CASTER", "MAGE", { { stats = { SHIT = 30 } } }), 90)
     Rules.SetWeight("MAGE", "ARCANE", "HIT", 2)
@@ -1235,6 +1355,14 @@ do
     check("dynamic: at the cap new hit is worthless", Rules.Points("CASTER", { HIT = 20 }, "MAGE", Rules.HitRoom("CASTER", "MAGE", {})), 0)
     check("dynamic: worn hit counts at the cap", near(Rules.Points("CASTER", { HIT = 20 }, "MAGE"), 20 * B / 100 / 0.99 / 10), true)
     check("dynamic: melee crit from swing damage", near(Rules.Points("MELEE", { CRIT = 14 }, "MAGE"), 120 * 7 * 0.01 / 1.05 * 0.5), true)
+    -- Enhancement: hit and crit as wowsims weighs them (spells and weapons), not the white swing's.
+    M.state.class = "SHAMAN"
+    ns.CharDB().spec = "ENH"
+    Rules.ReadChar()
+    check("dynamic: enhancement keeps wowsims' hit", Rules.Points("MELEE", { HIT = 10 }, "SHAMAN"), 26)
+    ns.CharDB().spec = nil
+    M.state.class = "MAGE"
+    Rules.ReadChar()
     -- Secret in combat: the last stand it could read stays.
     local kept = Rules.char
     issecretvalue = function(v) return v == 100 end   -- UnitDamage's min

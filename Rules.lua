@@ -86,7 +86,8 @@ Rules.SPEC_WEIGHTS = {
 
 -- Specs that may be weighed the Loot Finder's own way instead (ForeverLootFinderDB.weightSource
 -- ["CLASS:SPEC"] = "CLASSIC"): the priest healers' wowsims set by hand, tanks' for threat.
-Rules.CLASSIC = { ["PRIEST:DISC"] = true, ["PRIEST:HOLY"] = true, ["WARRIOR:PROT"] = true, ["PALADIN:PROT"] = true }
+Rules.CLASSIC = { ["PRIEST:DISC"] = true, ["PRIEST:HOLY"] = true, ["WARRIOR:PROT"] = true, ["PALADIN:PROT"] = true,
+    ["DRUID:BEAR"] = true }
 
 -- The spec chosen for another class in the window (this session); the
 -- player's own class: the character's (ForeverLootFinderChar.spec).
@@ -178,7 +179,7 @@ Rules.PROFILES = {
         -- Damage casters do not run dry in a fight worth gearing for: no points for mana regeneration.
         weights = { SPELLDMG = 1, HIT = 1.2, SHIT = 1.2, CRIT = 0.7, SCRIT = 0.7, INT = 0.4, STA = 0.2, SPI = 0.1, MP5 = 0 },
         want = set({ "SPELLDMG", "HIT", "SHIT", "CRIT", "SCRIT", "INT" }), exclude = set(PHYSICAL), main = "SPELLDMG",
-        healingItemsOut = true, schools = true,
+        healingItemsOut = true,
     },
     TANK = {
         weights = { STA = 1, ARMOR = 0.06, DEF = 1, DODGE = 1, PARRY = 0.6, BLOCK = 0.5, BLOCKVAL = 0.3, STR = 0.3,
@@ -208,12 +209,12 @@ Rules.PROFILES = {
 -- per tick) or 0.25 x 1.15 Living Spirit (druid, spirit/5) mana per 5 sec, at MP5's 2.5;
 -- the priest's Spiritual Guidance adds 25% of spirit as healing.
 -- Intellect is only a bigger pool and a little crit for them (no Illumination), half the base 0.5.
-local HYBRID = { SPELLDMG = false, HEAL = false, MP5 = false }
+local HYBRID = { SPELLDMG = false, HEAL = false, MP5 = false, SHIT = false, SCRIT = false }
 Rules.CLASS_PROFILES = {
     PRIEST = { HEAL = { weights = { SPI = 1.0, INT = 0.25 } } },
     DRUID = {
         HEAL = { weights = { SPI = 0.7, INT = 0.25 } },
-        TANK = { want = { AGI = true, PARRY = false, BLOCK = false, BLOCKVAL = false } },
+        TANK = { want = { AGI = true, FAP = true, PARRY = false, BLOCK = false, BLOCKVAL = false } },
         MELEE = { want = { FAP = true } },
     },
     PALADIN = {
@@ -232,6 +233,9 @@ Rules.CLASS_PROFILES = {
     -- Melee hunters still cast from mana (wowsims weighs their intellect and mp5).
     HUNTER = { MELEE = { exclude = { MP5 = false } } },
 }
+
+-- Per spec: stats wanted beyond its role's (weaving hunters swing a strength two-hander).
+Rules.SPEC_WANT = { ["HUNTER:WEAVE"] = { STR = true, DPS = true } }
 
 local profiles, defaults, dynamics = {}, {}, {}
 local dynamic
@@ -272,12 +276,13 @@ function Rules.SpecProfile(class, id, plain)
     if defaults[key] then return defaults[key] end
     local b = Rules.PROFILES[role]
     local o = Rules.CLASS_PROFILES[class] and Rules.CLASS_PROFILES[class][role] or {}
-    local p = { weights = {}, want = {}, exclude = {}, main = b.main, schools = b.schools,
+    local p = { weights = {}, want = {}, exclude = {}, main = b.main, schools = Rules.SpecSchools(class, id),
         healingItemsOut = b.healingItemsOut or o.healingItemsOut, noMana = o.noMana }
     for _, f in ipairs({ "weights", "want", "exclude" }) do
         for k, v in pairs(b[f]) do p[f][k] = v end
         for k, v in pairs(o[f] or {}) do p[f][k] = v or nil end
     end
+    for k in pairs(Rules.SPEC_WANT[key] or {}) do p.want[k] = true end
     local sw = not Rules.IsClassic(class, id) and Rules.SPEC_WEIGHTS[key]
     if sw then
         -- What the role weighs and the spec does not stays at 0, there to be weighed (options).
@@ -357,8 +362,8 @@ end
 
 -- The caster's main nuke per school (GetSpellBonusDamage index: 3 fire, 4 nature, 5 frost, 6 shadow,
 -- 7 arcane) and its spell power coefficient; the damage comes from the highest rank known, as the
--- game describes it (Forever's text holds the spell power from items and buffs already). Among several, the school with the most spell power. Crits do double damage
--- (Shadowform, Ice Shards, Ruin, Vengeance, Elemental Fury).
+-- game describes it (Forever's text holds the spell power from items and buffs already). Among several,
+-- those of the spec's schools first, then the school with the most spell power.
 Rules.CASTER_SPELLS = {
     MAGE = { { 116, 5, 0.814 }, { 133, 3, 1.0 } },          -- Frostbolt, Fireball
     WARLOCK = { { 686, 6, 0.857 }, { 5676, 3, 0.429 } },   -- Shadow Bolt, Searing Pain
@@ -367,24 +372,50 @@ Rules.CASTER_SPELLS = {
     SHAMAN = { { 403, 4, 0.794 } },                        -- Lightning Bolt
 }
 
--- The class's nuke: its whole damage in spell power (the described damage over the coefficient)
--- and its school; nil when none is known or its text is not loaded yet.
-function Rules.Nuke(class)
+local SCHOOL_INDEX = { FIRE = 3, NATURE = 4, FROST = 5, SHADOW = 6, ARCANE = 7 }
+
+-- The damage range in a spell's text ("1,047 to 1,229 Frost damage": no thousands separator).
+function Rules.DamageRange(text)
+    local plain = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("(%d)[,.](%d%d%d)", "%1%2")
+    local lo, hi = plain:match("(%d+)%s+%a+%s+(%d+)")
+    return tonumber(lo), tonumber(hi)
+end
+
+-- The class's nuke for a spec: its whole damage in spell power (the described damage over the
+-- coefficient) and its school; nil when none is known or its text is not loaded yet.
+function Rules.Nuke(class, spec)
+    local mine = {}
+    for school in pairs(spec and Rules.SpecSchools(class, spec) or {}) do mine[SCHOOL_INDEX[school] or 0] = true end
     local best
     for _, s in ipairs(Rules.CASTER_SPELLS[class] or {}) do
         local info = C_Spell and C_Spell.GetSpellInfo(s[1])
         local top = info and C_Spell.GetSpellInfo(info.name)   -- by name: the highest rank known
         local text = top and read(C_Spell.GetSpellDescription, top.spellID) or ""
-        local lo, hi = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):match("(%d+)%s+%a+%s+(%d+)")
+        local lo, hi = Rules.DamageRange(text)
         local sp = read(GetSpellBonusDamage, s[2]) or 0
-        if lo and (not best or sp > best.sp) then
-            best = { school = s[2], sp = sp, damage = (lo + hi) / 2 / s[3] }
+        local own = mine[s[2]] == true
+        if lo and (not best or (own and not best.own) or (own == best.own and sp > best.sp)) then
+            best = { school = s[2], sp = sp, damage = (lo + hi) / 2 / s[3], own = own }
         end
     end
     return best
 end
 
-local RATING_PER_PCT = { hit = 10, crit = 14 }   -- without own rating to measure by
+-- A crit's damage over a hit's (wowsims, sim/core/spell.go): spells 1.5, attacks 2; talents that
+-- add the whole bonus again (Ice Shards, Ruin, Elemental Fury, Vengeance) make a spell's 2.
+Rules.CRIT_DAMAGE = { CASTER = 1.5, MELEE = 2, RANGED = 2 }
+Rules.SPEC_CRIT_DAMAGE = { ["MAGE:FROST"] = 2, ["WARLOCK:DESTRO"] = 2, ["WARLOCK:SMRUIN"] = 2, ["SHAMAN:ELE"] = 2,
+    ["DRUID:BALANCE"] = 2 }
+
+-- Specs whose hit and crit the white swing or the shot does not measure (spells and weaving
+-- carry their damage): their wowsims weights stay, only the hit cap applies.
+Rules.DYNAMIC_FIXED = { ["PALADIN:HOLYSHOCK"] = true, ["PALADIN:UNSEALED"] = true, ["SHAMAN:ENH"] = true,
+    ["HUNTER:WEAVE"] = true, ["HUNTER:MELEE"] = true, ["DRUID:CAT"] = true }
+
+-- Rating per percent at level 60 (wowsims, sim/core/base_stats_auto_gen.go); for hit and crit
+-- only without own rating to measure by.
+Rules.RATING_PER_PCT = { HIT = 10, CRIT = 14, DODGE = 12, PARRY = 15, BLOCK = 5 }
+local RATING_PER_PCT = { hit = Rules.RATING_PER_PCT.HIT, crit = Rules.RATING_PER_PCT.CRIT }
 
 -- The rating that makes one percent: measured on the character, else the usual.
 local function perPct(cr, fallback)
@@ -398,7 +429,8 @@ function Rules.ReadChar()
     Rules.char, dynamics, hidden = nil, {}, false
     if not (ns.Settings and ns.Settings.Get("dynamic")) or not GetCombatRatingBonus then return end
     local _, class = UnitClass("player")
-    local nuke = Rules.Nuke(class)
+    local caster = Rules.Spec(class, "CASTER")
+    local nuke = Rules.Nuke(class, caster.role == "CASTER" and caster.id or nil)
     local speed = read(UnitAttackSpeed, "player") or 2
     local min, max = read(UnitDamage, "player")
     local rSpeed, rMin, rMax = read(UnitRangedDamage, "player")
@@ -412,15 +444,17 @@ function Rules.ReadChar()
     local critNow = { CASTER = GetSpellCritChance, MELEE = GetCritChance, RANGED = GetRangedCritChance }
     Rules.char = { class = class }
     for role, d in pairs(Rules.DYNAMIC) do
+        local spec = Rules.Spec(class, role).id
+        local m = Rules.SPEC_CRIT_DAMAGE[class .. ":" .. spec] or Rules.CRIT_DAMAGE[role]
         local hit = (read(GetCombatRatingBonus, d.crHit) or 0) + (read(hitMod[role]) or 0)
         local crit = (read(critNow[role], nuke and nuke.school) or 0) / 100   -- spell crit of the nuke's school
         local hitPerPct, critPerPct = perPct(d.crHit, RATING_PER_PCT.hit), perPct(d.crCrit, RATING_PER_PCT.crit)
         Rules.char[role] = {
             hitPct = hit, missing = math.max(0, d.cap - hit),
             over = (hit - d.cap) * hitPerPct,                       -- rating over the cap (negative: missing)
-            -- 1% more hit: one hit in (99% - what is missing) more; 1% crit: one hit more in (1 + crit), crits doubling.
+            -- 1% more hit: one hit in (99% - what is missing) more; 1% crit: (m - 1) of a hit more in 1 + crit (m - 1).
             hitValue = base[role] * 0.01 / (0.99 - math.max(0, d.cap - hit) / 100),
-            critValue = base[role] * 0.01 / (1 + crit),
+            critValue = base[role] * 0.01 * (m - 1) / (1 + crit * (m - 1)),
             hitPerPct = hitPerPct, critPerPct = critPerPct,
         }
     end
@@ -438,11 +472,12 @@ function dynamic(class, role)
     local p, own, ch = Rules.Profile(class, role), custom(class, spec) or {}, c[role]
     local unit = p.weights[d.unit] or 0
     local w = { hit = {}, weights = {}, over = ch.over, char = ch }
+    local fixed = Rules.DYNAMIC_FIXED[key]
     for _, k in ipairs(d.hit) do
         w.hit[k] = true
-        w.weights[k] = own[k] or ch.hitValue * unit / ch.hitPerPct
+        w.weights[k] = own[k] or fixed and (p.weights[k] or 0) or ch.hitValue * unit / ch.hitPerPct
     end
-    for _, k in ipairs(d.crit) do w.weights[k] = own[k] or ch.critValue * unit / ch.critPerPct end
+    for _, k in ipairs(d.crit) do w.weights[k] = own[k] or fixed and (p.weights[k] or 0) or ch.critValue * unit / ch.critPerPct end
     dynamics[key] = unit > 0 and w or false
     return dynamics[key] or nil
 end
@@ -490,7 +525,7 @@ Rules.WEAPONS = {
     SHAMAN = weapons("AXE1", "AXE2", "MACE1", "MACE2", "STAFF", "FIST", "DAGGER"),
     MAGE = weapons("SWORD1", "STAFF", "DAGGER", "WAND"),
     WARLOCK = weapons("SWORD1", "STAFF", "DAGGER", "WAND"),
-    DRUID = weapons("MACE1", "MACE2", "STAFF", "FIST", "DAGGER"),
+    DRUID = weapons("MACE1", "MACE2", "POLE", "STAFF", "FIST", "DAGGER"),   -- polearms: Forever
 }
 -- Classes that hold a weapon in the off hand.
 Rules.DUAL_WIELD = { WARRIOR = true, ROGUE = true, HUNTER = true }
@@ -627,12 +662,27 @@ end
 Rules.SCHOOL_OF = { FIREDMG = "FIRE", FROSTDMG = "FROST", SHADOWDMG = "SHADOW", NATUREDMG = "NATURE",
     ARCANEDMG = "ARCANE", HOLYDMG = "HOLY" }
 
--- One school's spell damage counts as spell damage for a caster of that school.
-local function schoolDamage(p, class, stats)
-    local own, best = p.schools and Rules.CLASS_SCHOOLS[class] or {}, 0
+-- The schools a spec deals its spell damage in, with the share of it each carries (balance:
+-- Starfire and Moonfire arcane, Wrath and Insect Swarm nature). Healers have none: holy damage
+-- heals nothing.
+Rules.SPEC_SCHOOLS = {
+    ["MAGE:ARCANE"] = { ARCANE = 1 }, ["MAGE:FIRE"] = { FIRE = 1 }, ["MAGE:FROST"] = { FROST = 1 },
+    ["MAGE:FFB"] = { FIRE = 1, FROST = 1 },
+    ["WARLOCK:AFF"] = { SHADOW = 1 }, ["WARLOCK:DEMO"] = { SHADOW = 1 }, ["WARLOCK:DESTRO"] = { SHADOW = 1, FIRE = 1 },
+    ["WARLOCK:SMRUIN"] = { SHADOW = 1 },
+    ["PRIEST:SHADOW"] = { SHADOW = 1 },
+    ["DRUID:BALANCE"] = { ARCANE = 0.68, NATURE = 0.32 },
+    ["SHAMAN:ELE"] = { NATURE = 1 }, ["SHAMAN:ENH"] = { NATURE = 1 },
+    ["PALADIN:PROT"] = { HOLY = 1 }, ["PALADIN:HOLYSHOCK"] = { HOLY = 1 }, ["PALADIN:UNSEALED"] = { HOLY = 1 },
+}
+function Rules.SpecSchools(class, id) return Rules.SPEC_SCHOOLS[tostring(class) .. ":" .. id] end
+
+-- One school's spell damage counts as spell damage (by its share) for a spec of that school.
+local function schoolDamage(p, stats)
+    local own, best = p.schools or {}, 0
     for k, v in pairs(stats) do
-        local s = Rules.SCHOOL_OF[k]
-        if s and own[s] then best = math.max(best, v) end
+        local share = own[Rules.SCHOOL_OF[k] or ""]
+        if share then best = math.max(best, v * share) end
     end
     return best
 end
@@ -643,7 +693,7 @@ end
 local function parts(role, stats, class, room)
     local p, d = Rules.Profile(class, role), dynamic(class, role)
     local list, hit, key = {}, 0, nil
-    local school = schoolDamage(p, class, stats)
+    local school = schoolDamage(p, stats)
     if school > 0 and (p.weights.SPELLDMG or 0) > 0 then list[#list + 1] = { "SPELLDMG", school * p.weights.SPELLDMG } end
     for k, v in pairs(stats) do
         local w = d and d.weights[k] or p.weights[k] or 0
@@ -677,7 +727,7 @@ function Rules.Points(role, stats, class, room)
     local points = 0
     for _, part in ipairs(parts(role, stats, class, room)) do points = points + part[2] end
     local main = p.main and (stats[p.main] or 0) or nil
-    if main and p.main == "SPELLDMG" then main = main + schoolDamage(p, class, stats) end
+    if main and p.main == "SPELLDMG" then main = main + schoolDamage(p, stats) end
     return points, main
 end
 
@@ -694,8 +744,9 @@ end
 -- (two schools, one of them its own: Robe of Winter Night's frost and shadow serve a shadow priest).
 function Rules.ForRole(role, stats, class, room)
     local p = Rules.Profile(class, role)
-    local own = p.schools and Rules.CLASS_SCHOOLS[class] or {}
-    local fits, school, foreign = false, schoolDamage(p, class, stats), false
+    -- Its schools serve a spec only while it weighs spell damage (a cat druid's do not).
+    local own = (p.weights.SPELLDMG or 0) > 0 and p.schools or {}
+    local fits, school, foreign = false, (p.weights.SPELLDMG or 0) > 0 and schoolDamage(p, stats) or 0, false
     for k, v in pairs(stats) do
         local s = Rules.SCHOOL_OF[k]
         if s then
@@ -754,7 +805,10 @@ Rules.PROC_ROLES = { TANK = true, MELEE = true, RANGED = true }
 -- [id] = { seconds it lasts, cooldown in seconds, stats while it lasts }. Mana
 -- given at once is MANA (spread over the cooldown as mp5). A bonus that wears
 -- off with each cast or hit counts with its average. Effects no stat can stand
--- for (stuns, pets, teleports, absorbs, direct heals) are left out.
+-- for (stuns, pets, teleports, absorbs, direct heals) are left out. Percent
+-- effects ("crit chance by 5%") as rating (pct). Generic attack power is AP alone:
+-- hunters' AP weight holds its ranged part already.
+local function pct(stat, percent) return percent * Rules.RATING_PER_PCT[stat] end
 Rules.ON_USE = {
     [18820] = { 15, 90, { HEAL = 175, SPELLDMG = 175 } },          -- Talisman of Ephemeral Power
     [20636] = { 15, 90, { HEAL = 350 } },                          -- Hibernation Crystal
@@ -774,24 +828,24 @@ Rules.ON_USE = {
     [272439] = { 15, 360, { SPI = 72 } },                          -- Serenity Field
     [270226] = { 15, 300, { STR = 16, AGI = 16, STA = 16, INT = 16, SPI = 16 } }, -- Golden Banana
     [280071] = { 30, 300, { AGI = 33 } },                          -- Flamebreak Talisman
-    [249470] = { 15, 300, { AP = 55, RAP = 55 } },                 -- Molten Heart of the Mountain
-    [21180] = { 20, 120, { AP = 280, RAP = 280 } },                -- Earthstrike
-    [23041] = { 20, 120, { AP = 260, RAP = 260 } },                -- Slayer's Crest
-    [23570] = { 20, 120, { AP = 357, RAP = 357 } },                -- Jom Gabbar (65 more every 2 sec)
-    [13965] = { 20, 300, { CRIT = 5 } },                           -- Blackhand's Breadth
-    [272438] = { 8, 360, { CRIT = 5, SCRIT = 5 } },                -- Weakness Analyzer (until a crit)
-    [13968] = { 20, 300, { SHIT = 7 } },                           -- Eye of the Beast
-    [19952] = { 15, 180, { SCRIT = 10 } },                         -- Gri'lek's Charm of Valor
+    [249470] = { 15, 300, { AP = 55 } },                 -- Molten Heart of the Mountain
+    [21180] = { 20, 120, { AP = 280 } },                -- Earthstrike
+    [23041] = { 20, 120, { AP = 260 } },                -- Slayer's Crest
+    [23570] = { 20, 120, { AP = 357 } },                -- Jom Gabbar (65 more every 2 sec)
+    [13965] = { 20, 300, { CRIT = pct("CRIT", 5) } },               -- Blackhand's Breadth
+    [272438] = { 8, 360, { CRIT = pct("CRIT", 5) } },               -- Weakness Analyzer (spells and attacks; until a crit)
+    [13968] = { 20, 300, { SHIT = pct("HIT", 7) } },                -- Eye of the Beast
+    [19952] = { 15, 180, { SCRIT = pct("CRIT", 10) } },             -- Gri'lek's Charm of Valor
     [13966] = { 15, 300, { STA = 62 } },                           -- Mark of Tyranny (620 health)
     [15873] = { 126, 600, { STA = 40, STR = -10, AGI = -10 } },    -- Ragged John's Neverending Cup
     [11811] = { 20, 360, { ARMOR = 520 } },                        -- Smoking Heart of the Mountain
     [19345] = { 20, 300, { ARMOR = 500 } },                        -- Aegis of Preservation
     [19948] = { 20, 120, { ARMOR = 1000, DEF = 15 } },             -- Zandalarian Hero Badge (falls per hit)
     [23040] = { 20, 120, { BLOCKVAL = 235 } },                     -- Glyph of Deflection
-    [18370] = { 6, 360, { DODGE = 20 } },                          -- Vigilance Charm (until 3 dodges)
-    [274386] = { 20, 300, { DODGE = 3 } },                         -- Toy Soldier
-    [280060] = { 15, 300, { DODGE = 5 } },                         -- Lucky Shovelnose Tuft
-    [272440] = { 15, 360, { BLOCK = 8 } },                         -- Defender's Grip Stabilizer
+    [18370] = { 6, 360, { DODGE = pct("DODGE", 20) } },             -- Vigilance Charm (until 3 dodges)
+    [274386] = { 20, 300, { DODGE = pct("DODGE", 3) } },            -- Toy Soldier
+    [280060] = { 15, 300, { DODGE = pct("DODGE", 5) } },            -- Lucky Shovelnose Tuft
+    [272440] = { 15, 360, { BLOCK = pct("BLOCK", 8) } },            -- Defender's Grip Stabilizer
 }
 -- Not used every time it is ready: the share counted.
 Rules.USE_SHARE = 0.75
@@ -846,10 +900,11 @@ function Rules.EffectRoles(effects, locale, class)
 end
 
 -- Whether the item has any stat a role could weigh (else: unclear, its
--- effects are not stats, as a trinket's "Use:").
-function Rules.HasStats(stats)
+-- effects are not stats, as a trinket's "Use:"). Armour alone is every armour
+-- piece's base, no stat, unless a "Use:" gives it (onUse: Smoking Heart of the Mountain).
+function Rules.HasStats(stats, onUse)
     for k in pairs(stats) do
-        if k ~= "ARMOR" then return true end
+        if k ~= "ARMOR" or onUse then return true end
     end
     return false
 end

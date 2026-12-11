@@ -491,6 +491,7 @@ local function dropText(d)
     if d.craft then return L.CRAFT_NAME:format(d.instance, d.skill or 0) end
     if d.world then return L.WORLD_DROP end
     if d.vendor then return ("%s · %s"):format(d.vendor, d.instance) end
+    if d.rep then return d.standing and ("%s · %s"):format(d.standing, d.instance) or d.instance end
     local where = ("%s · %s"):format(d.boss, d.instance)
     if d.rate then where = where .. (" · %s %%"):format(d.rate) end
     return where
@@ -582,7 +583,8 @@ local function newRow(parent)
         -- Where the points come from.
         if e.points and e.item.stats then
             local parts = {}
-            for _, p in ipairs(Rules.PointParts(e.pointsRole, e.item.stats, currentClass(), e.pointsRoom)) do
+            local stats = e.slot == Rules.SLOT.OFFHAND and Rules.AsOffHand(e.item.stats, e.item.equipLoc) or e.item.stats
+            for _, p in ipairs(Rules.PointParts(e.pointsRole, stats, currentClass(), e.pointsRoom)) do
                 parts[#parts + 1] = ("%s %s"):format(L["STAT_" .. p[1]] or p[1], (("%.1f"):format(p[2]):gsub("%.0$", "")))
             end
             GameTooltip:AddLine(" ")

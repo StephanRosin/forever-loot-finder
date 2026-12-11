@@ -22,7 +22,13 @@ ns.Source = Source
 local drops, byItem, sourceName, journalByNpc, journalKeysByNpc
 local MODULE, CORE = "AtlasLootClassic_DungeonsAndRaids", "AtlasLootClassic"
 local CRAFT_MODULE = "AtlasLootClassic_Crafting"
-local WORLD_MODULE, WORLD_TABLE = "AtlasLootClassic_Collections", "WorldEpics"
+local WORLD_MODULE = "AtlasLootClassic_Collections"
+-- Collections' tables of gear from no one boss: world epics, legendaries, events with gear.
+local WORLD_TABLES = { "WorldEpics", "ForeverLegendaries", "Legendarys", "ElementalInvasions", "GurubashiArena" }
+-- Reputation and PvP vendors' goods.
+local REP_MODULES = { "AtlasLootClassic_Factions", "AtlasLootClassic_PvP" }
+-- AtlasLoot's token types whose contents are the item: "Token for..." (and with its description).
+local TOKEN_TYPES = { [6] = true, [8] = true }
 local QUEST_QUALITY = 3
 
 local function journal()
@@ -97,13 +103,21 @@ local function dropRate(npcID, itemID)
     return ok and rate or nil
 end
 
--- A table of set ids, not items: its table type is AtlasLoot's "Set" (the
--- type numbers are per module, so by name).
-local function isSet(module, boss)
-    local get = boss.TableType and module.GetItemTableType
-    local ok, t = false, nil
-    if get then ok, t = pcall(get, module, boss.TableType) end
-    return ok and type(t) == "table" and t[1] == "Set"
+-- The name of a table's type ("Item", "Set", "Profession"; the type numbers are per module), nil without.
+local function tableKind(module, t)
+    local get = t.TableType and module.GetItemTableType
+    local ok, kind = false, nil
+    if get then ok, kind = pcall(get, module, t.TableType) end
+    return ok and type(kind) == "table" and kind[1] or nil
+end
+
+-- A table of set ids, not items: its table type is AtlasLoot's "Set".
+local function isSet(module, boss) return tableKind(module, boss) == "Set" end
+
+-- AtlasLoot's names for the sections that are no gear to get (localised).
+local function sectionSkipped(name)
+    local AL, ALIL = AtlasLoot and AtlasLoot.Locales, AtlasLoot and AtlasLoot.IngameLocales
+    return name ~= nil and ((AL and name == AL["Unobtainable"]) or (ALIL and name == ALIL["Quest Item"]))
 end
 
 -- One boss's items: every difficulty's list ({ position, itemID } pairs;
@@ -165,27 +179,99 @@ function Source.ReadVendor()
     return list
 end
 
--- AtlasLoot's world epics (Collections) and the list above: drops of no one boss, anywhere.
-function Source.ReadWorld(content)
+-- AtlasLoot's world tables (Collections: world epics, legendaries, events) and the list above:
+-- drops of no one boss, anywhere.
+function Source.ReadWorld(...)
     local list, seen = {}, {}
     for _, id in ipairs(Source.WORLD_DROPS) do
         seen[id] = true
         list[#list + 1] = { item = id, instance = "", world = true, raid = false }
     end
-    for _, section in ipairs(type(content) == "table" and content.items or {}) do
-        if type(section) == "table" then
-            bossItems(section, function(id)
-                if seen[id] then return end
-                seen[id] = true
-                list[#list + 1] = { item = id, instance = "", world = true, raid = false }
-            end)
+    for i = 1, select("#", ...) do
+        local content = select(i, ...)
+        for _, section in ipairs(type(content) == "table" and content.items or {}) do
+            if type(section) == "table" and not sectionSkipped(section.name) then
+                bossItems(section, function(id)
+                    if seen[id] then return end
+                    seen[id] = true
+                    list[#list + 1] = { item = id, instance = "", world = true, raid = false }
+                end)
+            end
         end
     end
     return list
 end
 
+-- A reputation or PvP module (Factions, PvP): per faction or battleground its goods by standing
+-- or kind ({ item, instance = faction, standing, rep = true, faction = side or nil }). Its
+-- Alliance and Horde lists stand side by side; set tables hold set ids (AtlasLoot's ItemSet).
+function Source.ReadRep(module)
+    local list = {}
+    local sides = {}
+    for _, side in ipairs({ "Alliance", "Horde" }) do
+        local ok, dif = pcall(module.GetDifficultyByName, module, side:lower())
+        if ok and dif then sides[dif] = side end
+    end
+    local sets = AtlasLoot and AtlasLoot.Data and AtlasLoot.Data.ItemSet
+    for key, content in pairs(module) do
+        if type(content) == "table" and type(content.items) == "table" then
+            local instance = instanceName(key, content)
+            local setTable = isSet(module, content)
+            for _, section in ipairs(content.items) do
+                if type(section) == "table" and not section.IgnoreAsSource and not sectionSkipped(section.name) then
+                    local standing = cleanName(section.name)
+                    local asSets = setTable or isSet(module, section)
+                    breathe()
+                    for dif, entries in pairs(section) do
+                        if type(dif) == "number" and type(entries) == "table" then
+                            local seen = {}
+                            local function add(id)
+                                if seen[id] then return end
+                                seen[id] = true
+                                list[#list + 1] = { item = id, instance = instance, standing = standing, rep = true,
+                                    faction = sides[dif], raid = false }
+                            end
+                            bossItems({ entries }, function(id)
+                                if not asSets then return add(id) end
+                                local ok, items = false, nil
+                                if sets and sets.GetSetItems then ok, items = pcall(sets.GetSetItems, id) end
+                                for _, piece in ipairs(ok and type(items) == "table" and items or {}) do
+                                    if type(piece) == "number" then add(piece) end
+                                end
+                            end)
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return list
+end
+
+-- AtlasLoot's raid tokens (Forever's Tier 1: "Corrupted Helm of the Warden") as boxes:
+-- { [token] = { piece, ... } } for the tokens in the list. Class icons and gaps (0) are no items.
+function Source.TokenContents(list, tokens)
+    if not (tokens and tokens.GetTokenData) then return nil end
+    local contents = {}
+    for _, d in ipairs(list) do
+        local okType, kind = pcall(tokens.GetTokenType, d.item)
+        if okType and TOKEN_TYPES[kind] and not contents[d.item] then
+            local ok, data = pcall(tokens.GetTokenData, d.item)
+            local pieces = {}
+            for _, v in ipairs(ok and type(data) == "table" and data or {}) do
+                if type(v) == "number" and v > 0 then pieces[#pieces + 1] = v end
+            end
+            if #pieces > 0 then contents[d.item] = pieces end
+        end
+    end
+    return contents
+end
+
 function Source.ReadAtlasLoot(module)
     local list, names = {}, raidTypes()
+    -- The new dungeons' quest lists by AtlasLoot's word for them, in the client's language too.
+    local AL = AtlasLoot and AtlasLoot.Locales
+    local questWord = AL and AL["Quest Rewards"] or nil
     for key, content in pairs(module) do
         if type(content) == "table" and type(content.items) == "table" then
             local instance, forever = instanceName(key, content)
@@ -194,7 +280,8 @@ function Source.ReadAtlasLoot(module)
                 -- Set tables (set ids, not items) and the new dungeons' quest lists
                 -- ("Horde Only Quest Rewards": DungeonJournal has those, with the faction) are no drops.
                 local listOnly = type(boss) ~= "table" or boss.IgnoreAsSource or isSet(module, boss)
-                    or (boss.ExtraList and type(boss.name) == "string" and boss.name:find("Quest", 1, true) ~= nil)
+                    or (boss.ExtraList and type(boss.name) == "string" and (boss.name:find("Quest", 1, true) ~= nil
+                        or (questWord ~= nil and boss.name:find(questWord, 1, true) ~= nil)))
                 if not listOnly then
                     local bossName, newBoss = cleanName(boss.name)
                     -- Several creatures (Twin Emperors, Four Horsemen): the first stands for them.
@@ -221,7 +308,10 @@ end
 function Source.ReadCrafting(module, prof)
     local list = {}
     for key, content in pairs(module) do
-        if type(content) == "table" and type(content.items) == "table" then
+        -- Gathering tables (Herbalism, Mining, Fishing) list items, not recipe spells: an herb's id
+        -- read as a spell is another craft (Fadeleaf 3818 as a leatherworking recipe).
+        local kind = type(content) == "table" and tableKind(module, content)
+        if type(content) == "table" and type(content.items) == "table" and (not kind or kind == "Profession") then
             local profName = cleanName(content.name)
             profName = (profName and profName ~= "") and profName or key
             local seen = {}
@@ -314,6 +404,9 @@ end
 -- A quest of a raid's zone (raidAreas: AtlasLoot's MapIDs) is a raid's reward: a token
 -- handed in (Naxxramas' tier pieces), listed with the raids.
 local SIDES = { "Alliance", "Horde" }
+-- Quests handed in in a city for a raid boss's head (Onyxia's: For All To See, Celebrating Good
+-- Times): quest id -> the raid's instance name, they count as its rewards.
+Source.HEAD_QUESTS = { [7491] = "Onyxia's Lair", [7496] = "Onyxia's Lair" }
 function Source.ReadQuests(known, raidAreas)
     raidAreas = raidAreas or {}
     local list, zones = {}, {}
@@ -324,11 +417,12 @@ function Source.ReadQuests(known, raidAreas)
                 local area = zone > 0 and C_Map.GetAreaInfo and C_Map.GetAreaInfo(zone)
                 zones[zone] = (area and area ~= "") and area or ns.L.QUEST
             end
+            local head = Source.HEAD_QUESTS[id]
             for _, set in ipairs({ { choices, true }, { rewards, false } }) do
                 for _, item in ipairs(set[1]) do
-                    list[#list + 1] = { item = item, instance = zones[zone], quest = name, questID = id, choice = set[2],
-                        faction = SIDES[side], requires = req, zoneQuest = true, raid = raidAreas[zone] == true,
-                        raidQuest = raidAreas[zone] }
+                    list[#list + 1] = { item = item, instance = head or zones[zone], quest = name, questID = id, choice = set[2],
+                        faction = SIDES[side], requires = req, zoneQuest = true, raid = head ~= nil or raidAreas[zone] == true,
+                        raidQuest = head ~= nil or raidAreas[zone] }
                 end
             end
         end
@@ -363,7 +457,7 @@ function Source.Place(drop)
         return { name = v.place, location = info and info.name,
             entrance = { mapID = e.mapID, x = e.x, y = e.y, label = v.npc } }
     end
-    if not (fdj and drop) or drop.world then return nil end
+    if not (fdj and drop) or drop.world or drop.rep then return nil end
     local key = drop.journal or (journalByNpc and drop.npcID and journalByNpc[drop.npcID])
     if not key and fdj.DungeonFromInstanceName then
         local ok, found = pcall(fdj.DungeonFromInstanceName, drop.instance)
@@ -403,19 +497,25 @@ end
 -- else nil and why: "NONE" (no source addon), "COMBAT".
 function Source.Load()
     if drops then return true end
-    local module, crafting, world
+    local module, crafting, world, rep = nil, nil, nil, {}
     if addonLoaded(CORE) then
-        if not (addonLoaded(MODULE) and addonLoaded(CRAFT_MODULE) and addonLoaded(WORLD_MODULE)) then
-            if InCombatLockdown() then return nil, "COMBAT" end
-            if not addonLoaded(MODULE) then loadAddon(MODULE) end
-            if not addonLoaded(CRAFT_MODULE) then loadAddon(CRAFT_MODULE) end
-            if not addonLoaded(WORLD_MODULE) then loadAddon(WORLD_MODULE) end
+        local wanted = { MODULE, CRAFT_MODULE, WORLD_MODULE, unpack(REP_MODULES) }
+        for _, name in ipairs(wanted) do
+            if not addonLoaded(name) then
+                if InCombatLockdown() then return nil, "COMBAT" end
+                loadAddon(name)
+            end
         end
         local db = AtlasLoot and AtlasLoot.ItemDB and AtlasLoot.ItemDB.Storage
         module = db and db[MODULE]
         local prof = AtlasLoot.Data and AtlasLoot.Data.Profession
         crafting = db and db[CRAFT_MODULE] and prof and Source.ReadCrafting(db[CRAFT_MODULE], prof)
-        world = Source.ReadWorld(db and db[WORLD_MODULE] and db[WORLD_MODULE][WORLD_TABLE])
+        local tables = {}
+        for i, name in ipairs(WORLD_TABLES) do tables[i] = db and db[WORLD_MODULE] and db[WORLD_MODULE][name] or false end
+        world = Source.ReadWorld(unpack(tables, 1, #WORLD_TABLES))
+        for _, name in ipairs(REP_MODULES) do
+            for _, d in ipairs(db and db[name] and Source.ReadRep(db[name]) or {}) do rep[#rep + 1] = d end
+        end
     end
     local fdj = journal()
     if not (module or fdj) then return nil, "NONE" end
@@ -425,6 +525,7 @@ function Source.Load()
     if module then names[#names + 1] = "AtlasLoot Classic Forever" end
     for _, d in ipairs(crafting or {}) do list[#list + 1] = d end
     for _, d in ipairs(world or {}) do list[#list + 1] = d end
+    for _, d in ipairs(rep) do list[#list + 1] = d end
     for _, d in ipairs(Source.ReadVendor()) do list[#list + 1] = d end
     if fdj then
         for _, d in ipairs(Source.ReadJournal(fdj)) do list[#list + 1] = d end
@@ -438,6 +539,7 @@ function Source.Load()
     end
     for _, d in ipairs(Source.ReadQuests(known, raidAreas)) do list[#list + 1] = d end
     list = Source.Unbox(list, fdj and fdj.BOX_CONTENTS)
+    list = Source.Unbox(list, Source.TokenContents(list, AtlasLoot and AtlasLoot.Data and AtlasLoot.Data.Token))
     for _, d in ipairs(list) do
         index[d.item] = index[d.item] or {}
         table.insert(index[d.item], d)
@@ -500,12 +602,26 @@ local function wingHere(id)
     return type(key) == "string" and type(fdj.DB[key]) == "table" and key or nil
 end
 
--- The dungeon or raid the player is in, { name, id, wing }; nil outside.
+-- The journal's page of the instance the player is in (its name as the game gives it: a raid's
+-- page is its English name), nil when the journal has none.
+local function journalHere(name)
+    local fdj = journal()
+    if not (fdj and type(name) == "string") then return nil end
+    if type(fdj.DB[name]) == "table" then return name end
+    local ok, key = false, nil
+    if fdj.DungeonFromInstanceName then ok, key = pcall(fdj.DungeonFromInstanceName, name) end
+    return ok and type(key) == "string" and key or nil
+end
+
+-- The dungeon or raid the player is in, { name, id, wing, journal }; nil outside.
 function Source.Here()
     local name, kind, _, _, _, _, _, id = GetInstanceInfo()
     if kind ~= "party" and kind ~= "raid" then return nil end
-    return { name = name, id = id, wing = wingHere(id) }
+    return { name = name, id = id, wing = wingHere(id), journal = journalHere(name) }
 end
+
+-- A name without case, a leading "The", spaces and punctuation: AtlasLoot's "Onyxias Lair" is the game's "Onyxia's Lair".
+local function bare(name) return (name:lower():gsub("^the%s+", ""):gsub("[%s%p]", "")) end
 
 -- The place's name for titles: the instance, and its wing where known ("Dire Maul – East").
 function Source.PlaceName(here)
@@ -514,15 +630,19 @@ function Source.PlaceName(here)
     return wing and (here.name .. " – " .. wing) or here.name
 end
 
--- Whether a boss drop is from there: AtlasLoot's InstanceID, else the name
--- (both in the client's language); a wing ("Dire Maul East") counts for its
--- instance ("Dire Maul"). In a known wing only its bosses' loot (the journal's
--- dungeon of the boss); a boss the journal does not know stays.
+-- Whether a boss drop (or a raid's token quest) is from there: AtlasLoot's InstanceID, else the
+-- name (both in the client's language; Forever's new instances have no InstanceID); a wing
+-- ("Dire Maul East") counts for its instance ("Dire Maul"); else the journal's page of its boss
+-- (AtlasLoot's "Mount Hyjal" is the game's "Hyjal Summit"). In a known wing only its bosses'
+-- loot (the journal's dungeon of the boss); a boss the journal does not know stays.
 function Source.IsHere(d, here)
-    if not (d.boss and here) then return false end
+    if not ((d.boss or d.raidQuest) and here) then return false end
     local name = d.instance
+    local pages = here.journal and journalKeysByNpc and d.npcID and journalKeysByNpc[d.npcID]
     local inside = (d.instanceID and d.instanceID == here.id)
-        or (name ~= nil and (name == here.name or name:sub(1, #here.name + 1) == here.name .. " "))
+        or (name ~= nil and here.name ~= nil and (bare(name) == bare(here.name)
+            or name:sub(1, #here.name + 1) == here.name .. " "))
+        or (pages and pages[here.journal] == true)
     if not inside then return false end
     local keys = here.wing and journalKeysByNpc and d.npcID and journalKeysByNpc[d.npcID]
     return not keys or keys[here.wing] == true

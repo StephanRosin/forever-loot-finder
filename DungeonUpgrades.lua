@@ -58,7 +58,8 @@ function DungeonUpgrades.List(alternatives)
         for _, d in ipairs(e.drops or {}) do
             local gone = dead(set, d)
             alive = alive or not gone
-            drops[#drops + 1] = { boss = d.boss, chance = d.rate, killed = gone }
+            -- A raid's token quest has no boss: its quest stands there.
+            drops[#drops + 1] = { boss = d.boss or ns.L.QUEST_NAME:format(d.quest or "?"), chance = d.rate, killed = gone }
         end
         -- The living bosses named first; grey once every boss here that drops it is dead.
         table.sort(drops, function(a, b) return not a.killed and b.killed end)

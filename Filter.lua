@@ -34,7 +34,7 @@ local UPGRADE_SHARE, ALT_SHARE, UPGRADE_MIN = 1.05, 0.9, 0.5
 -- compared as it is), and its own stat.
 local function wornFor(role, worn, class)
     if not worn or not worn.loaded then return 0, 0 end
-    if not Rules.HasStats(worn.stats) then return 0, 0, true end
+    if not Rules.HasStats(worn.stats, worn.onUse) then return 0, 0, true end
     -- Fitting the role or not (an excluded stat): weighed as it is.
     local points, main = Rules.Points(role, worn.stats, class)
     return points, main or 0
@@ -142,7 +142,7 @@ local function evaluate(item, o, slot)
     local entry = { item = item, roles = {}, slot = slot }
     if not item.loaded then
         entry.unclear = true
-    elseif not Rules.HasStats(stats) then
+    elseif not Rules.HasStats(stats, item.onUse) then
         entry.unclear = true
         -- Only stats no role weighs (resistances), and no effect: out.
         if item.otherStats and #(item.effects or {}) == 0 then return nil end
@@ -257,6 +257,11 @@ function Filter.Run(o)
         return (d.requires or 0) <= o.level
             and not (d.questID and C_QuestLog.IsQuestFlaggedCompleted(d.questID))
     end
+    local function sideOk(d) return not d.faction or d.faction == "Both" or d.faction == o.faction end
+    local function questFor(d)
+        return sideOk(d) and (not d.classOnly or tostring(d.classOnly):upper() == o.class)
+            and not (o.now and not canQuest(d))
+    end
     for _, drop in ipairs(ns.Source.Drops()) do
         local id = drop.item
         if not seen[id] then
@@ -275,13 +280,14 @@ function Filter.Run(o)
                 elseif d.craft then
                     wanted = o.crafting
                 elseif d.quest and not d.raidQuest then   -- a raid's token quest counts as the raid
-                    wanted = o.quests and (not d.faction or d.faction == "Both" or d.faction == o.faction)
-                        and (not d.classOnly or tostring(d.classOnly):upper() == o.class)
-                        and not (o.now and not canQuest(d))
+                    wanted = o.quests and questFor(d)
+                elseif d.rep then
+                    wanted = o.vendors and sideOk(d)
                 else
                     local pick = d.raid and o.pickRaids or not d.raid and o.pickDungeons
                     wanted = ((d.raid and o.raids) or (not d.raid and o.dungeons))
                         and not (pick and next(pick) and not pick[d.instance])
+                        and not (d.raidQuest and not questFor(d))
                 end
                 if wanted then drops[#drops + 1] = d end
             end
@@ -306,7 +312,7 @@ function Filter.Run(o)
             if keep then Items.Request(item) end
             -- Loaded, but neither stats nor an effect: the client does not know
             -- the item yet (Forever's new crafts); it waits like an unknown one.
-            if keep and item.loaded and not Rules.HasStats(item.stats) and not item.otherStats
+            if keep and item.loaded and not Rules.HasStats(item.stats, item.onUse) and not item.otherStats
                 and #(item.effects or {}) == 0 then
                 keep, unknown = false, unknown + 1
                 ns.Items.Retry(item) -- the stats may come later: read again, now and then
@@ -363,7 +369,9 @@ function Filter.Options(over)
                 if item.loaded and Rules.InSlot(slot, item.equipLoc, o.class)
                     and Rules.CanWear(o.class, item.classID, item.subClassID, item.equipLoc, o.level)
                     and (item.reqLevel or 0) <= o.level and Items.ForClass(item, o.class) then
-                    list[#list + 1] = setmetatable({ bag = true }, { __index = item })
+                    -- A one-hander carried for the off hand weighs its DPS as an off hand's.
+                    local stats = slot.key == "OFFHAND" and Rules.AsOffHand(item.stats, item.equipLoc) or item.stats
+                    list[#list + 1] = setmetatable({ bag = true, stats = stats }, { __index = item })
                 end
             end
             return list
