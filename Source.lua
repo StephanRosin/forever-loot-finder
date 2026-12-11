@@ -271,11 +271,21 @@ function Source.ReadJournal(fdj)
         if type(dungeon) == "table" then
             breathe()
             for _, q in ipairs(type(dungeon.quests) == "table" and dungeon.quests or {}) do
-                for _, r in ipairs(type(q.rewardItems) == "table" and q.rewardItems or {}) do
-                    if type(r[1]) == "number" and (r[3] or 0) >= QUEST_QUALITY then
-                        list[#list + 1] = { item = r[1], instance = key, quest = q.name or "?", questID = q.id,
-                            giver = q.pickup, choice = q.rewardChoice == true, faction = q.faction,
-                            classOnly = q.classOnly, requires = q.requires, journal = key, raid = false }
+                -- A chain page (Tier 0.5) lists only the last quest: the steps before it reward too.
+                local steps = { { q, q.rewardItems, q.rewardChoice } }
+                local chain = dungeon.questChainPage and type(fdj.QUEST_PREREQ_CHAINS) == "table" and fdj.QUEST_PREREQ_CHAINS[q.id]
+                local fallback = type(fdj.PREREQ_REWARD_ITEMS_FALLBACK) == "table" and fdj.PREREQ_REWARD_ITEMS_FALLBACK or {}
+                for _, step in ipairs(type(chain) == "table" and chain or {}) do
+                    local f = type(step) == "table" and fallback[step.id]
+                    if type(f) == "table" then steps[#steps + 1] = { step, f.items, f.choice } end
+                end
+                for _, s in ipairs(steps) do
+                    for _, r in ipairs(type(s[2]) == "table" and s[2] or {}) do
+                        if type(r) == "table" and type(r[1]) == "number" and (r[3] or 0) >= QUEST_QUALITY then
+                            list[#list + 1] = { item = r[1], instance = key, quest = s[1].name or "?", questID = s[1].id,
+                                giver = q.pickup, choice = s[3] == true, faction = q.faction,
+                                classOnly = q.classOnly, requires = q.requires, journal = key, raid = false }
+                        end
                     end
                 end
             end
@@ -371,6 +381,24 @@ function Source.Display(npcID)
     return npcID and type(ids) == "table" and ids[npcID] or nil
 end
 
+-- Forever's Tier 0.5 rewards a box per role; the journal knows what is in it
+-- (contents = { [box] = { item, ... } }). Each piece takes the box's place.
+function Source.Unbox(list, contents)
+    if type(contents) ~= "table" then return list end
+    local out = {}
+    for _, d in ipairs(list) do
+        local inside = type(contents[d.item]) == "table" and contents[d.item] or nil
+        for _, id in ipairs(inside or {}) do
+            local piece = {}
+            for k, v in pairs(d) do piece[k] = v end
+            piece.item = id
+            out[#out + 1] = piece
+        end
+        if not inside then out[#out + 1] = d end
+    end
+    return out
+end
+
 -- Loads the source once (not in combat). Returns true when drops are there,
 -- else nil and why: "NONE" (no source addon), "COMBAT".
 function Source.Load()
@@ -409,6 +437,7 @@ function Source.Load()
         if d.raid and d.area then raidAreas[d.area] = true end
     end
     for _, d in ipairs(Source.ReadQuests(known, raidAreas)) do list[#list + 1] = d end
+    list = Source.Unbox(list, fdj and fdj.BOX_CONTENTS)
     for _, d in ipairs(list) do
         index[d.item] = index[d.item] or {}
         table.insert(index[d.item], d)

@@ -226,6 +226,21 @@ check("place by the boss's npc id", Source.Place(Source.ByItem(102)[1]).name, "T
 check("entrance", Source.Place(Source.ByItem(102)[1]).entrance.mapID, 1436)
 check("no place for a raid", Source.Place(Source.ByItem(103)[1]), nil)
 check("boss display", Source.Display(1), 555)
+-- Forever's Tier 0.5: the chain page lists the last quest, its steps reward too, boxes hold the pieces.
+local t05 = Source.ReadJournal({
+    DB = { ["Tier 0.5"] = { questChainPage = true, quests = {
+        { id = 84199, name = "Saving the Best for Last", faction = "Alliance", classOnly = "PRIEST", rewardChoice = true,
+            rewardItems = { { 227393, "Dawn Helm and Chestpiece Set", 3 } } } } } },
+    QUEST_PREREQ_CHAINS = { [84199] = { { id = 84151, name = "An Earnest Proposition" }, { id = 8921, name = "No Reward" } } },
+    PREREQ_REWARD_ITEMS_FALLBACK = { [84151] = { items = { { 226949, "Virtuous Bracers", 3 } }, choice = true } },
+})
+check("tier 0.5: last quest and its step", #t05, 2)
+check("tier 0.5: step's name, class and choice", ("%s %s %s"):format(t05[2].quest, t05[2].classOnly, tostring(t05[2].choice)),
+    "An Earnest Proposition PRIEST true")
+local unboxed = Source.Unbox(t05, { [227393] = { 226947, 226945 } })
+check("tier 0.5: the box gives way to its pieces", ("%d %d %d %s"):format(#unboxed, unboxed[1].item, unboxed[2].item,
+    unboxed[1].quest), "3 226947 226945 Saving the Best for Last")
+check("tier 0.5: without contents unchanged", #Source.Unbox(t05, nil), 2)
 -- Wowhead's quest rewards: not the journal's quests, zone from the area id, side as faction.
 local wq = ns.QUEST_REWARDS
 ns.QUEST_REWARDS = { { 214, "Red Silk Bandanas", 40, 1, 17, { 130 }, {} }, { 89015, "Deadliest Catch", 16, 2, 50, { 260212 }, { 132 } },
