@@ -1380,10 +1380,10 @@ for _, k in ipairs({ "ROLE_DPS", "ROLE_MELEE_DPS", "ROLE_CASTER_DPS", "STAT_FROS
     check("deDE " .. k, de[k] ~= nil, true)
 end
 
--- Dynamic hit and crit: a mage with 300 spell power, 10% spell hit (from 100 rating), 10% crit.
+-- Dynamic hit and crit: a mage with 300 spell power, 11% spell hit (from 110 rating), 10% crit.
 do
     local near = function(a, b) return math.abs(a - b) < 0.01 end
-    local hitBonus = 10
+    local hitBonus = 11
     M.state.class = "MAGE"
     GetCombatRating = function(cr) return cr == 8 and hitBonus * 10 or 0 end
     GetCombatRatingBonus = function(cr) return cr == 8 and hitBonus or 0 end
@@ -1412,7 +1412,7 @@ do
     Rules.SetWeight("MAGE", "ARCANE", "HIT", 2)
     check("dynamic: own weight wins", Rules.Points("CASTER", { HIT = 10 }, "MAGE", 60), 20)
     Rules.ResetWeights()
-    hitBonus = 16
+    hitBonus = 17
     Rules.ReadChar()
     check("dynamic: at the cap new hit is worthless", Rules.Points("CASTER", { HIT = 20 }, "MAGE", Rules.HitRoom("CASTER", "MAGE", {})), 0)
     check("dynamic: worn hit counts at the cap", near(Rules.Points("CASTER", { HIT = 20 }, "MAGE"), 20 * B / 100 / 0.99 / 10), true)

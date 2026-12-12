@@ -341,10 +341,12 @@ end
 -- what 1% is worth in the role's damage stat (spell power, attack power) at today's
 -- damage, crit and hit, and hit only up to the cap against a raid boss (three levels up).
 -- Each role: its damage stat, hit and crit keys, the cap in percent and the combat ratings.
+-- Caps as wowsims Forever has them (spells 17 %, melee and ranged 8 %).
+-- shortcut: a dual-wielder's white hit up to 27 % counts nothing past 8 %; weigh it when asked.
 Rules.DYNAMIC = {
-    CASTER = { unit = "SPELLDMG", hit = { "HIT", "SHIT" }, crit = { "CRIT", "SCRIT" }, cap = 16, crHit = 8, crCrit = 11 },
-    MELEE = { unit = "AP", hit = { "HIT" }, crit = { "CRIT" }, cap = 9, crHit = 6, crCrit = 9 },
-    RANGED = { unit = "RAP", hit = { "HIT", "RHIT" }, crit = { "CRIT", "RCRIT" }, cap = 9, crHit = 7, crCrit = 10 },
+    CASTER = { unit = "SPELLDMG", hit = { "HIT", "SHIT" }, crit = { "CRIT", "SCRIT" }, cap = 17, crHit = 8, crCrit = 11 },
+    MELEE = { unit = "AP", hit = { "HIT" }, crit = { "CRIT" }, cap = 8, crHit = 6, crCrit = 9 },
+    RANGED = { unit = "RAP", hit = { "HIT", "RHIT" }, crit = { "CRIT", "RCRIT" }, cap = 8, crHit = 7, crCrit = 10 },
 }
 -- A value the game gives, nothing when there is no such function or Forever keeps it secret
 -- (in combat): then `hidden` is set and ReadChar keeps the last stand it could read.
