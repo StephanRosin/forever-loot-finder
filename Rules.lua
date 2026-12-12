@@ -156,7 +156,7 @@ Rules.STAT_KEYS = {
 
 -- Stats every caster and healer has no use for (hit and crit are generic in
 -- Forever: casters use them too).
-local PHYSICAL = { "STR", "AGI", "AP", "RAP", "FAP", "RHIT", "RCRIT", "DEF", "DODGE", "PARRY", "BLOCK", "BLOCKVAL" }
+local PHYSICAL = { "STR", "AGI", "AP", "RAP", "FAP", "RHIT", "RCRIT", "MHIT", "MCRIT", "DEF", "DODGE", "PARRY", "BLOCK", "BLOCKVAL" }
 local MAGICAL = { "HEAL", "SPELLDMG", "MP5", "SHIT", "SCRIT" }
 
 local function set(list, more)
@@ -693,8 +693,21 @@ end
 -- What the points are made of: { { key, points } }, unsorted. With dynamic weights hit counts
 -- only up to the cap: room is the hit rating the item can still use (nil: the item is worn,
 -- its own hit is part of today's and only what is over the cap is lost).
+-- Melee and ranged crit and hit ("Equip:" auras, Blackhand's Breadth): crit and hit to whom does not
+-- exclude them (casters and healers do: their crit and hit are spells' too).
+local function physicalHits(p, stats)
+    if not (stats.MCRIT or stats.MHIT) or p.exclude.MCRIT then return stats end
+    local out = {}
+    for k, v in pairs(stats) do out[k] = v end
+    out.CRIT, out.HIT, out.MCRIT, out.MHIT = (out.CRIT or 0) + (out.MCRIT or 0), (out.HIT or 0) + (out.MHIT or 0), nil, nil
+    if out.CRIT == 0 then out.CRIT = nil end
+    if out.HIT == 0 then out.HIT = nil end
+    return out
+end
+
 local function parts(role, stats, class, room)
     local p, d = Rules.Profile(class, role), dynamic(class, role)
+    stats = physicalHits(p, stats)
     local list, hit, key = {}, 0, nil
     local school = schoolDamage(p, stats)
     if school > 0 and (p.weights.SPELLDMG or 0) > 0 then list[#list + 1] = { "SPELLDMG", school * p.weights.SPELLDMG } end
@@ -718,7 +731,8 @@ function Rules.HitRoom(role, class, wornList)
     local worn
     for _, w in ipairs(wornList or {}) do
         local h = 0
-        for k in pairs(d.hit) do h = h + (w.stats and w.stats[k] or 0) end
+        local ws = w.stats and physicalHits(Rules.Profile(class, role), w.stats) or {}
+        for k in pairs(d.hit) do h = h + (ws[k] or 0) end
         worn = math.min(worn or h, h)   -- shortcut: the ring or trinket least in hit, not the one replaced
     end
     return math.max(0, (wornList and wornList.empty and 0 or worn or 0) - d.over)
@@ -747,6 +761,7 @@ end
 -- (two schools, one of them its own: Robe of Winter Night's frost and shadow serve a shadow priest).
 function Rules.ForRole(role, stats, class, room)
     local p = Rules.Profile(class, role)
+    stats = physicalHits(p, stats)
     -- Its schools serve a spec only while it weighs spell damage (a cat druid's do not).
     local own = (p.weights.SPELLDMG or 0) > 0 and p.schools or {}
     local fits, school, foreign = false, (p.weights.SPELLDMG or 0) > 0 and schoolDamage(p, stats) or 0, false
@@ -903,42 +918,18 @@ function Rules.EffectRoles(effects, locale, class)
     return any and roles or nil
 end
 
--- Effect texts as stats: a set bonus or an "Equip:" line (English) -> { stat = value }; the first
--- pattern that matches counts. A percent ("by 1.0%") as rating, like Use: effects. Effects no stat
--- stands for (procs, faster casts) give nothing. Spells' crit and hit before the general ones.
--- shortcut: English texts only, other clients weigh neither; add their patterns when asked.
-Rules.EFFECT_STAT_PATTERNS = {
-    { "increases damage and healing done by magical spells and effects by up to (%d+)", { "SPELLDMG", "HEAL" } },
-    { "increases healing done by spells and effects by up to (%d+)", { "HEAL" } },
-    { "critical strike with spells by ([%d%.]+)%%", { "SCRIT" }, "CRIT" },
-    { "hit with spells by ([%d%.]+)%%", { "SHIT" }, "HIT" },
-    { "chance to get a critical strike[%a%s]* by ([%d%.]+)%%", { "CRIT" }, "CRIT" },
-    { "improves your chance to hit[%a%s]* by ([%d%.]+)%%", { "HIT" }, "HIT" },
-    { "chance to dodge an attack by ([%d%.]+)%%", { "DODGE" }, "DODGE" },
-    { "chance to parry an attack by ([%d%.]+)%%", { "PARRY" }, "PARRY" },
-    { "chance to block attacks with a shield by ([%d%.]+)%%", { "BLOCK" }, "BLOCK" },
-    { "critical strike rating by (%d+)", { "CRIT" } },
-    { "hit rating by (%d+)", { "HIT" } },
-    { "increased defense %+(%d+)", { "DEF" } },
-    { "restores (%d+) mana per 5 sec", { "MP5" } },
-    { "%+(%d+) ranged attack power", { "RAP" } },
-    { "%+(%d+) attack power", { "AP" } },
-    { "%+(%d+) armor", { "ARMOR" } },
-    { "%+(%d+) strength", { "STR" } }, { "%+(%d+) agility", { "AGI" } }, { "%+(%d+) stamina", { "STA" } },
-    { "%+(%d+) intellect", { "INT" } }, { "%+(%d+) spirit", { "SPI" } },
-}
-function Rules.EffectStats(text)
-    local stats, lower = {}, type(text) == "string" and text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):lower() or ""
-    for _, p in ipairs(Rules.EFFECT_STAT_PATTERNS) do
-        local n = tonumber(lower:match(p[1]))
-        if n then
-            for _, k in ipairs(p[2]) do stats[k] = (stats[k] or 0) + (p[3] and pct(p[3], n) or n) end
-            return stats
-        end
+-- Stats from the client's spell data (ItemSets.lua, EquipStats.lua): a key ending in % is a
+-- percent, made rating like Use: effects (MCRIT% -> MCRIT). nil -> nil.
+function Rules.DataStats(raw)
+    if not raw then return nil end
+    local stats = {}
+    for k, v in pairs(raw) do
+        local key = k:match("^(.-)%%$")
+        if key then v = pct(key:gsub("^[MS](.*IT)$", "%1"), v) end
+        stats[key or k] = (stats[key or k] or 0) + v
     end
     return stats
 end
-Rules.SetBonusStats = Rules.EffectStats
 
 -- An item's "Equip:" stats added to what GetItemStats gives, never over it: a stat it has
 -- already is the same effect (Forever's ratings); it leaves out percent effects (Blackhand's

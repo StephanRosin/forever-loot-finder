@@ -682,9 +682,8 @@ end
 
 function Source.ByItem(id) return byItem and byItem[id] or {} end
 
--- Item sets (ns.ITEM_SETS, the client's own tables): the set of an item, and its bonuses as
--- { { pieces, stats } } (Rules.SetBonusStats on the bonus spell's text), nil while a text is not
--- loaded yet (asked for; the next run reads it). AtlasLoot's set table holds only Forever's PvP sets.
+-- Item sets (ns.ITEM_SETS, from the client's tables: AtlasLoot's holds only Forever's PvP sets):
+-- the set of an item, and its bonuses as { { pieces, stats } }.
 local setOfItem, setsIndexed, bonusCache
 function Source.SetOf(itemID)
     if setsIndexed ~= ns.ITEM_SETS then
@@ -696,21 +695,15 @@ function Source.SetOf(itemID)
     return setOfItem[itemID]
 end
 function Source.SetBonuses(setID)
-    bonusCache = bonusCache or {}
-    if bonusCache[setID] then return bonusCache[setID] end
+    Source.SetOf(0)
     local data = ns.ITEM_SETS and ns.ITEM_SETS[setID]
-    if not (data and C_Spell and C_Spell.GetSpellDescription) then return nil end
-    local list = {}
-    for _, b in ipairs(data[2]) do
-        local ok, text = pcall(C_Spell.GetSpellDescription, b[2])
-        if not (ok and type(text) == "string" and text ~= "") or (issecretvalue and issecretvalue(text)) then
-            if C_Spell.RequestLoadSpellData then C_Spell.RequestLoadSpellData(b[2]) end
-            return nil
-        end
-        list[#list + 1] = { b[1], ns.Rules.SetBonusStats(text) }
+    if not data then return nil end
+    if not bonusCache[setID] then
+        local list = {}
+        for _, b in ipairs(data[2]) do list[#list + 1] = { b[1], ns.Rules.DataStats(b[2]) } end
+        bonusCache[setID] = list
     end
-    bonusCache[setID] = list
-    return list
+    return bonusCache[setID]
 end
 function Source.Name() return sourceName end
 

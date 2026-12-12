@@ -27,9 +27,11 @@ local function full(id)
     return name, link, quality, ilvl, reqLevel
 end
 
-local function stats(link)
+-- GetItemStats' stats, plus the "Equip:" effects it leaves out (percents: EquipStats.lua).
+local function stats(link, id)
     local fn = (C_Item and C_Item.GetItemStats) or GetItemStats
-    return ns.Rules.Stats(fn and link and fn(link) or nil)
+    local s, other, armor = ns.Rules.Stats(fn and link and fn(link) or nil)
+    return ns.Rules.AddEquipStats(s, ns.Rules.DataStats(ns.EQUIP_STATS and ns.EQUIP_STATS[id])), other, armor
 end
 
 -- A "Classes: Mage, Warlock" line -> { MAGE = true, WARLOCK = true }, nil without one.
@@ -79,7 +81,7 @@ local function effects(id)
     local get = C_TooltipInfo and C_TooltipInfo.GetItemByID
     local ok, data = false, nil
     if get then ok, data = pcall(get, id) end
-    local list, classes, skill, equip = {}, nil, nil, {}
+    local list, classes, skill = {}, nil, nil
     for _, line in ipairs(ok and data and data.lines or {}) do
         local text = line.leftText
         if type(text) == "string" then
@@ -91,17 +93,13 @@ local function effects(id)
             for _, t in ipairs(TRIGGERS) do
                 local prefix = _G[t[2]] or t[3]
                 if text:sub(1, #prefix) == prefix then
-                    local rest = text:sub(#prefix + 1):gsub("^%s+", "")
-                    list[#list + 1] = { kind = t[1], text = rest }
-                    if t[1] == "EQUIP" then
-                        for k, v in pairs(ns.Rules.EffectStats(rest)) do equip[k] = (equip[k] or 0) + v end
-                    end
+                    list[#list + 1] = { kind = t[1], text = (text:sub(#prefix + 1):gsub("^%s+", "")) }
                     break
                 end
             end
         end
     end
-    return list, classes, skill, equip
+    return list, classes, skill
 end
 
 -- How long an asked-for item may take before it counts as "no data".
@@ -138,15 +136,14 @@ function Items.Full(item)
     local name, link, quality, ilvl, reqLevel = full(item.id)
     if name then
         item.name, item.link, item.quality, item.ilvl, item.reqLevel = name, link, quality, ilvl, reqLevel or 0
-        item.stats, item.otherStats, item.bonusArmor = stats(link)
+        item.stats, item.otherStats, item.bonusArmor = stats(link, item.id)
         ns.Rules.HandDps(item.stats, item.equipLoc)
         item.onUse = ns.Rules.AddUse(item.id, item.stats)
         if ns.Rules.HasStats(item.stats, item.onUse) then
             item.effects = {}
         else
-            item.effects, item.classes, item.skill, item.equipStats = effects(item.id)
+            item.effects, item.classes, item.skill = effects(item.id)
             item.classesRead = true
-            ns.Rules.AddEquipStats(item.stats, item.equipStats)
         end
         item.loaded = true
     end
@@ -160,10 +157,8 @@ function Items.Get(id) return Items.Full(Items.Instant(id)) end
 function Items.ForClass(item, class)
     if not item.classesRead then
         local _
-        _, item.classes, item.skill, item.equipStats = effects(item.id)
+        _, item.classes, item.skill = effects(item.id)
         item.classesRead = true
-        -- Percent "Equip:" effects GetItemStats leaves out (read here: the tooltip is read anyway).
-        ns.Rules.AddEquipStats(item.stats, item.equipStats)
     end
     return item.classes == nil or item.classes[class] == true
 end
@@ -207,9 +202,8 @@ local function owned(link, invSlot)
     -- The worn link may carry an enchant: its stats as worn.
     if item and item.loaded then
         -- A one-hander worn in the off hand (17) counts its DPS as an off hand's.
-        Items.ForClass(item)   -- reads its "Equip:" lines
-        local worn = setmetatable({ link = link, stats = ns.Rules.AddEquipStats(
-            ns.Rules.HandDps((stats(link)), item.equipLoc, invSlot == 17), item.equipStats) }, { __index = item })
+        local worn = setmetatable({ link = link, stats = ns.Rules.HandDps((stats(link, item.id)), item.equipLoc, invSlot == 17) },
+            { __index = item })
         ns.Rules.AddUse(id, worn.stats)
         return worn
     end

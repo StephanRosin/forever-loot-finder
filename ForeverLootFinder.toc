@@ -31,6 +31,7 @@ Prices.lua
 Recipes.lua
 QuestRewards.lua
 ItemSets.lua
+EquipStats.lua
 Shopping.lua
 Source.lua
 Filter.lua
