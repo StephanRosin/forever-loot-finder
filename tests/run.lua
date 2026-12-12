@@ -201,6 +201,8 @@ check("Wowhead world drops: Uther's Strength listed", listed[11302], true)
 Source.WORLD_DROPS = {}   -- the fixtures only
 check("Undermine vendor: Adaptive Combat Assistant 125", Source.VENDOR.items[272437], 125)
 Source.VENDOR.items = { [170] = 75 }
+-- The fixtures' raid is a Classic one: released for the tests (Forever has none yet).
+Source.CLASSIC_RAIDS_LIVE = true
 check("loads AtlasLoot's module", Source.Load(), true)
 check("module loaded on demand", M.addons.AtlasLootClassic_DungeonsAndRaids, true)
 check("headers skipped (with quest rewards, two crafts and a vendor item)", #Source.Drops(), 33)
@@ -217,6 +219,14 @@ check("Forever mark kept", Source.ByItem(102)[1].forever, true)
 check("name from the map", Source.ByItem(103)[1].instance, "Area2717")
 check("raid by content type", Source.ByItem(103)[1].raid, true)
 check("dungeon", Source.ByItem(102)[1].raid, false)
+Source.CLASSIC_RAIDS_LIVE = false
+Source.Reset()
+Source.Load()
+check("unreleased Classic raid: its loot out", #Source.ByItem(103), 0)
+check("unreleased Classic raid: dungeons stay", #Source.ByItem(102) > 0, true)
+Source.CLASSIC_RAIDS_LIVE = true
+Source.Reset()
+Source.Load()
 check("an item at two places", #Source.ByItem(101), 2)
 check("drop rate", Source.ByItem(101)[1].rate or Source.ByItem(101)[2].rate, 12.5)
 check("name", Source.Name(), "AtlasLoot Classic Forever + DungeonJournal")
@@ -295,6 +305,13 @@ Source.FillNpcIDs(noId, { DB = { X = { bosses = { { name = "Toof", npcID = 26477
 check("npc id from the journal by name, alias, none", ("%s %s %s"):format(noId[1].npcID, noId[2].npcID, tostring(noId[3].npcID)),
     "264773 264773 nil")
 
+-- Unreleased: Classic's raids and their token quests, items of a later content phase.
+local phases = { GetForItemID = function(_, id) return ({ [21329] = 5, [19325] = 2.5 })[id] end }
+local rel = Source.Released({ { item = 1, unreleased = true }, { item = 2, zoneQuest = true, area = 3456 },
+    { item = 3, zoneQuest = true, area = 1637 }, { item = 21329 }, { item = 19325 }, { item = 280998 } }, { [3456] = true }, phases)
+local relIds = {}
+for _, d in ipairs(rel) do relIds[#relIds + 1] = d.item end
+check("released: no Classic raid, its quests nor later phases", table.concat(relIds, " "), "3 19325 280998")
 -- Raid tokens (Forever's Tier 1): AtlasLoot's "Token for..." lists class icons, pieces and gaps.
 local tokens = {
     GetTokenType = function(id) return ({ [279031] = 6, [5000] = 3 })[id] end,
@@ -584,6 +601,35 @@ M.state.carried = { 101 }
 M.state.worn = {}
 got = ids(run({ slot = "FINGER", better = true, bags = true }))
 check("one ring carried, two places: still all upgrades", got[102] and got[102].verdict, "UPGRADE")
+-- Set bonuses: Dal'Rend's text as AtlasLoot gives it; a piece gains the step it makes with the
+-- pieces worn or carried, a worn piece is worth the step lost when it comes off.
+check("set bonus: attack power", Rules.SetBonusStats("+50 Attack Power.").AP, 50)
+check("set bonus: crit percent as rating", Rules.SetBonusStats("Improves your chance to get a critical strike by 1%.").CRIT, 14)
+check("set bonus: spell power heals too", Rules.SetBonusStats("Increases damage and healing done by magical spells and effects by up to 23.").HEAL, 23)
+check("set bonus: a proc is none", next(Rules.SetBonusStats("Chance on hit: Heals you for 50.")), nil)
+local itemSets, cspell = ns.ITEM_SETS, C_Spell
+check("item sets: Dal'Rend's Arms from the client's tables", ns.Source.SetOf(12939), 41)
+ns.ITEM_SETS = { [41] = { { 102, 101 }, { { 2, 14056 } } } }
+local spellText = ""
+C_Spell = { GetSpellDescription = function(id) return id == 14056 and spellText or "" end, RequestLoadSpellData = function() end }
+check("set bonuses: not loaded yet", ns.Source.SetBonuses(41), nil)
+spellText = "Increases healing done by spells and effects by up to 20."
+check("set bonuses read", ns.Source.SetBonuses(41)[1][2].HEAL, 20)
+M.state.worn, M.state.carried = { [13] = 101 }, nil
+local ring = ids(run({ slot = "FINGER", better = true, alternatives = true }))[102]
+check("set bonus: the ring completes the worn trinket's set", ring and ring.setBonus and ring.setBonus.HEAL, 20)
+M.state.worn, M.state.carried = {}, { 101 }
+ring = ids(run({ slot = "FINGER", better = true, alternatives = true }))[102]
+check("set bonus: also with the partner carried", ring and ring.setBonus and ring.setBonus.HEAL, 20)
+M.state.carried = nil
+ring = ids(run({ slot = "FINGER", better = true, alternatives = true }))[102]
+check("set bonus: none alone", ring and ring.setBonus, nil)
+M.state.worn = { [11] = 102, [13] = 101 }
+check("set bonus: a worn piece loses the step", Filter.SetLoss(Filter.OwnedSets(), { id = 101 }).HEAL, 20)
+M.state.worn = { [13] = 101 }
+check("set bonus: a lone worn piece loses none", Filter.SetLoss(Filter.OwnedSets(), { id = 101 }), nil)
+M.state.worn = {}
+ns.ITEM_SETS, C_Spell = itemSets, cspell
 -- A one-hander carried for the off hand weighs its DPS as an off hand's.
 M.items[214] = item("Spare Dagger", 3, 60, 55, "INVTYPE_WEAPON", 2, 15, { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 40 })
 M.state.carried, M.state.class = { 214 }, "ROGUE"

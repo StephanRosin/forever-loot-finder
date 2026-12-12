@@ -79,19 +79,26 @@ end
 -- locale table) and "Forever Raids", and the world bosses.
 local function raidTypes()
     local AL = AtlasLoot and AtlasLoot.Locales
-    local names = { ["Forever Raids"] = true }
+    local names = { ["Forever Raids"] = "FOREVER" }
     if AL then
-        names[AL["20 Raids"]] = true
-        names[AL["40 Raids"]] = true
+        names[AL["20 Raids"]] = "CLASSIC"
+        names[AL["40 Raids"]] = "CLASSIC"
     end
     return names
 end
 
+-- What Forever has released: Classic's raids (Molten Core to Naxxramas) not yet, and of the
+-- rest only items of AtlasLoot's content phases up to LIVE_PHASE (2 Dire Maul and honour,
+-- 2.5 the battlegrounds; 3 BWL, 4 ZG, 5 AQ and Silithus, 6 Naxxramas). Forever's own items have no phase.
+-- shortcut: by hand (December 2026), raise when Forever releases Classic content.
+Source.CLASSIC_RAIDS_LIVE = false
+Source.LIVE_PHASE = 2.5
+
 local function isRaid(module, content, key, names)
-    if key == "WorldBosses" then return true end
+    if key == "WorldBosses" then return "WORLD" end
     local types = module.GetContentTypes and module:GetContentTypes()
     local t = types and content.ContentType and types[content.ContentType]
-    return t ~= nil and names[t[1]] == true
+    return t ~= nil and names[t[1]] or nil
 end
 
 local function dropRate(npcID, itemID)
@@ -269,7 +276,8 @@ function Source.ReadAtlasLoot(module)
     for key, content in pairs(module) do
         if type(content) == "table" and type(content.items) == "table" then
             local instance, forever = instanceName(key, content)
-            local raid = isRaid(module, content, key, names)
+            local kind = isRaid(module, content, key, names)
+            local raid = kind ~= nil
             for _, boss in ipairs(content.items) do
                 -- Set tables (set ids, not items) and the new dungeons' quest lists
                 -- ("Horde Only Quest Rewards": DungeonJournal has those, with the faction) are no drops.
@@ -287,6 +295,7 @@ function Source.ReadAtlasLoot(module)
                         seen[id] = true
                         list[#list + 1] = { item = id, instance = instance, instanceID = content.InstanceID, area = content.MapID,
                             boss = bossName or "?", npcID = npcID, raid = raid, forever = forever or newBoss,
+                            unreleased = kind == "CLASSIC" and not Source.CLASSIC_RAIDS_LIVE or nil,
                             rate = dropRate(npcID, id) }
                     end)
                 end
@@ -415,7 +424,7 @@ function Source.ReadQuests(known, raidAreas)
             for _, set in ipairs({ { choices, true }, { rewards, false } }) do
                 for _, item in ipairs(set[1]) do
                     list[#list + 1] = { item = item, instance = head or zones[zone], quest = name, questID = id, choice = set[2],
-                        faction = SIDES[side], requires = req, zoneQuest = true, raid = head ~= nil or raidAreas[zone] == true,
+                        faction = SIDES[side], requires = req, zoneQuest = true, area = zone, raid = head ~= nil or raidAreas[zone] == true,
                         raidQuest = head ~= nil or raidAreas[zone] }
                 end
             end
@@ -487,6 +496,22 @@ function Source.Unbox(list, contents)
     return out
 end
 
+-- What of the list Forever has released: no drop of an unreleased raid nor a quest in its zone
+-- (token turn-ins), no item of a later content phase (AtlasLoot's ContentPhase).
+function Source.Released(list, unreleasedAreas, phases)
+    local out = {}
+    for _, d in ipairs(list) do
+        local phase
+        if phases and phases.GetForItemID then
+            local ok, p = pcall(phases.GetForItemID, phases, d.item)
+            phase = ok and tonumber(p) or nil
+        end
+        local hidden = d.unreleased or (d.zoneQuest and unreleasedAreas[d.area]) or (phase and phase > Source.LIVE_PHASE)
+        if not hidden then out[#out + 1] = d end
+    end
+    return out
+end
+
 -- Loads the source once (not in combat). Returns true when drops are there,
 -- else nil and why: "NONE" (no source addon), "COMBAT".
 function Source.Load()
@@ -524,14 +549,16 @@ function Source.Load()
         names[#names + 1] = "DungeonJournal"
     end
     Source.FillNpcIDs(list, fdj)
-    local known, raidAreas = {}, {}
+    local known, raidAreas, unreleasedAreas = {}, {}, {}
     for _, d in ipairs(list) do
         if d.questID then known[d.questID] = true end
         if d.raid and d.area then raidAreas[d.area] = true end
+        if d.unreleased and d.area then unreleasedAreas[d.area] = true end
     end
     for _, d in ipairs(Source.ReadQuests(known, raidAreas)) do list[#list + 1] = d end
     list = Source.Unbox(list, fdj and fdj.BOX_CONTENTS)
     list = Source.Unbox(list, Source.TokenContents(list, AtlasLoot and AtlasLoot.Data and AtlasLoot.Data.Token))
+    list = Source.Released(list, unreleasedAreas, AtlasLoot and AtlasLoot.Data and AtlasLoot.Data.ContentPhase)
     for _, d in ipairs(list) do
         index[d.item] = index[d.item] or {}
         table.insert(index[d.item], d)
@@ -654,6 +681,37 @@ function Source.Instances(raid)
 end
 
 function Source.ByItem(id) return byItem and byItem[id] or {} end
+
+-- Item sets (ns.ITEM_SETS, the client's own tables): the set of an item, and its bonuses as
+-- { { pieces, stats } } (Rules.SetBonusStats on the bonus spell's text), nil while a text is not
+-- loaded yet (asked for; the next run reads it). AtlasLoot's set table holds only Forever's PvP sets.
+local setOfItem, setsIndexed, bonusCache
+function Source.SetOf(itemID)
+    if setsIndexed ~= ns.ITEM_SETS then
+        setOfItem, setsIndexed, bonusCache = {}, ns.ITEM_SETS, {}
+        for set, data in pairs(ns.ITEM_SETS or {}) do
+            for _, id in ipairs(data[1]) do setOfItem[id] = set end
+        end
+    end
+    return setOfItem[itemID]
+end
+function Source.SetBonuses(setID)
+    bonusCache = bonusCache or {}
+    if bonusCache[setID] then return bonusCache[setID] end
+    local data = ns.ITEM_SETS and ns.ITEM_SETS[setID]
+    if not (data and C_Spell and C_Spell.GetSpellDescription) then return nil end
+    local list = {}
+    for _, b in ipairs(data[2]) do
+        local ok, text = pcall(C_Spell.GetSpellDescription, b[2])
+        if not (ok and type(text) == "string" and text ~= "") or (issecretvalue and issecretvalue(text)) then
+            if C_Spell.RequestLoadSpellData then C_Spell.RequestLoadSpellData(b[2]) end
+            return nil
+        end
+        list[#list + 1] = { b[1], ns.Rules.SetBonusStats(text) }
+    end
+    bonusCache[setID] = list
+    return list
+end
 function Source.Name() return sourceName end
 
 -- Forgets the drops (the tests).

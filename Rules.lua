@@ -903,6 +903,47 @@ function Rules.EffectRoles(effects, locale, class)
     return any and roles or nil
 end
 
+-- Set bonuses as stats: the bonus text (English) -> { stat = value }. A percent ("by 1%") as
+-- rating, like Use: effects. Effects no stat stands for (procs, faster casts) give nothing.
+-- shortcut: English texts only, other clients weigh no set bonus; add their patterns when asked.
+Rules.SET_BONUS_PATTERNS = {
+    { "increases damage and healing done by magical spells and effects by up to (%d+)", { "SPELLDMG", "HEAL" } },
+    { "increases healing done by spells and effects by up to (%d+)", { "HEAL" } },
+    { "improves your chance to get a critical strike with spells by (%d+)%%", { "SCRIT" }, "CRIT" },
+    { "improves your chance to hit with spells by (%d+)%%", { "SHIT" }, "HIT" },
+    { "improves your chance to get a critical strike by (%d+)%%", { "CRIT" }, "CRIT" },
+    { "improves your chance to hit by (%d+)%%", { "HIT" }, "HIT" },
+    { "increases your chance to dodge an attack by (%d+)%%", { "DODGE" }, "DODGE" },
+    { "critical strike rating by (%d+)", { "CRIT" } },
+    { "hit rating by (%d+)", { "HIT" } },
+    { "increased defense %+(%d+)", { "DEF" } },
+    { "restores (%d+) mana per 5 sec", { "MP5" } },
+    { "%+(%d+) ranged attack power", { "RAP" } },
+    { "%+(%d+) attack power", { "AP" } },
+    { "%+(%d+) armor", { "ARMOR" } },
+    { "%+(%d+) strength", { "STR" } }, { "%+(%d+) agility", { "AGI" } }, { "%+(%d+) stamina", { "STA" } },
+    { "%+(%d+) intellect", { "INT" } }, { "%+(%d+) spirit", { "SPI" } },
+}
+function Rules.SetBonusStats(text)
+    local stats, lower = {}, type(text) == "string" and text:lower() or ""
+    for _, p in ipairs(Rules.SET_BONUS_PATTERNS) do
+        local n = tonumber(lower:match(p[1]))
+        if n then
+            for _, k in ipairs(p[2]) do stats[k] = (stats[k] or 0) + (p[3] and pct(p[3], n) or n) end
+        end
+    end
+    return stats
+end
+
+-- A copy of stats with more added (nil more: stats itself).
+function Rules.AddStats(stats, more)
+    if not more or next(more) == nil then return stats end
+    local sum = {}
+    for k, v in pairs(stats or {}) do sum[k] = v end
+    for k, v in pairs(more) do sum[k] = (sum[k] or 0) + v end
+    return sum
+end
+
 -- Whether the item has any stat a role could weigh (else: unclear, its
 -- effects are not stats, as a trinket's "Use:"). Armour alone is every armour
 -- piece's base, no stat, unless a "Use:" gives it (onUse: Smoking Heart of the Mountain).

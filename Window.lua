@@ -583,8 +583,8 @@ local function newRow(parent)
         -- Where the points come from.
         if e.points and e.item.stats then
             local parts = {}
-            local stats = e.slot == Rules.SLOT.OFFHAND and Rules.AsOffHand(e.item.stats, e.item.equipLoc) or e.item.stats
-            for _, p in ipairs(Rules.PointParts(e.pointsRole, stats, currentClass(), e.pointsRoom)) do
+            -- The stats it was weighed with (off-hand DPS, set bonus).
+            for _, p in ipairs(Rules.PointParts(e.pointsRole, e.stats or e.item.stats, currentClass(), e.pointsRoom)) do
                 parts[#parts + 1] = ("%s %s"):format(L["STAT_" .. p[1]] or p[1], (("%.1f"):format(p[2]):gsub("%.0$", "")))
             end
             GameTooltip:AddLine(" ")

@@ -135,11 +135,63 @@ end
 
 local RANK = { UPGRADE = 2, ALT = 1 }
 
+-- The set pieces the character has: worn ({ [set] = { [item] = invSlot } }) and owned, worn or
+-- carried ({ [set] = { [item] = true } }).
+function Filter.OwnedSets()
+    local worn, owned = {}, {}
+    local function add(item, inv)
+        local set = item and ns.Source.SetOf(item.id)
+        if not set then return end
+        owned[set] = owned[set] or {}
+        owned[set][item.id] = true
+        if inv then worn[set] = worn[set] or {}; worn[set][item.id] = inv end
+    end
+    for inv = 1, 19 do add(Items.Worn(inv), inv) end
+    for _, item in ipairs(Items.InBags()) do add(item) end
+    return { worn = worn, owned = owned }
+end
+
+-- The bonuses reached at exactly `pieces` (the step one more piece makes), as stats.
+local function bonusAt(set, pieces)
+    local sum
+    for _, b in ipairs(ns.Source.SetBonuses(set) or {}) do
+        if b[1] == pieces then sum = Rules.AddStats(sum or {}, b[2]) end
+    end
+    return sum
+end
+
+-- What an item's set bonus adds when it goes into slot: the step it makes with the pieces the
+-- character has (worn or carried: the rest of the set is put on too), not counting what the slot
+-- holds now (it comes off). shortcut: of two rings or trinkets both count as coming off.
+local function setGain(sets, item, slot)
+    local set = sets and slot and ns.Source.SetOf(item.id)
+    if not set then return nil end
+    local inSlot, have = {}, 0
+    for _, inv in ipairs(slot.inv) do inSlot[inv] = true end
+    for id in pairs(sets.owned[set] or {}) do
+        local inv = sets.worn[set] and sets.worn[set][id]
+        if id ~= item.id and not (inv and inSlot[inv]) then have = have + 1 end
+    end
+    return bonusAt(set, have + 1)
+end
+
+-- What a worn piece's set bonus is worth: the step lost when it comes off.
+local function setLoss(sets, worn)
+    local set = sets and worn and ns.Source.SetOf(worn.id)
+    if not (set and sets.worn[set]) then return nil end
+    local n = 0
+    for _ in pairs(sets.worn[set]) do n = n + 1 end
+    return bonusAt(set, n)
+end
+Filter.SetLoss = setLoss
+
 local function evaluate(item, o, slot)
     local stats = item.stats or {}
     -- A one-hander looked at for the off hand: its DPS as an off hand's.
     if slot == Rules.SLOT.OFFHAND then stats = Rules.AsOffHand(stats, item.equipLoc) end
-    local entry = { item = item, roles = {}, slot = slot }
+    local bonus = item.loaded and setGain(o.sets, item, slot)
+    stats = Rules.AddStats(stats, bonus)
+    local entry = { item = item, roles = {}, slot = slot, stats = stats, setBonus = bonus }
     if not item.loaded then
         entry.unclear = true
     elseif not Rules.HasStats(stats, item.onUse) then
@@ -236,10 +288,20 @@ function Filter.Run(o)
     Rules.ReadChar()
     -- The worn items once per slot and run: every item asks them (hit room), thousands without a filter.
     local wornOf, worn = {}, o.worn
+    -- Set bonuses only for the character's own items (bags: the options' own worn).
+    local sets = worn and o.bags and Filter.OwnedSets() or nil
     if worn then
-        o = setmetatable({ worn = function(slot)
+        o = setmetatable({ sets = sets, worn = function(slot)
             local w = wornOf[slot]
-            if not w then w = worn(slot); wornOf[slot] = w end
+            if not w then
+                w = worn(slot)
+                -- A worn set piece is worth its bonus too: the step lost when it comes off.
+                for i, item in ipairs(w) do
+                    local loss = not item.bag and item.loaded and setLoss(sets, item)
+                    if loss then w[i] = setmetatable({ stats = Rules.AddStats(item.stats, loss) }, { __index = item }) end
+                end
+                wornOf[slot] = w
+            end
             return w
         end }, { __index = o })
     end
