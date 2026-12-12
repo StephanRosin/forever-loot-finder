@@ -497,7 +497,7 @@ function Source.Unbox(list, contents)
 end
 
 -- What of the list Forever has released: no drop of an unreleased raid nor a quest in its zone
--- (token turn-ins), no item of a later content phase (AtlasLoot's ContentPhase).
+-- (token turn-ins), no item of a later content phase (AtlasLoot's ContentPhase) but from a dungeon boss.
 function Source.Released(list, unreleasedAreas, phases)
     local out = {}
     for _, d in ipairs(list) do
@@ -506,7 +506,11 @@ function Source.Released(list, unreleasedAreas, phases)
             local ok, p = pcall(phases.GetForItemID, phases, d.item)
             phase = ok and tonumber(p) or nil
         end
-        local hidden = d.unreleased or (d.zoneQuest and unreleasedAreas[d.area]) or (phase and phase > Source.LIVE_PHASE)
+        -- A dungeon boss's loot is Forever's own table: it has the later phases' dungeon loot already
+        -- (Cannon Master Willey's Nacreous Shell Necklace, phase 5).
+        local dungeonDrop = d.boss and not d.raid and not d.zoneQuest
+        local hidden = d.unreleased or (d.zoneQuest and unreleasedAreas[d.area])
+            or (phase and phase > Source.LIVE_PHASE and not dungeonDrop)
         if not hidden then out[#out + 1] = d end
     end
     return out

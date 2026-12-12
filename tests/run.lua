@@ -306,12 +306,13 @@ check("npc id from the journal by name, alias, none", ("%s %s %s"):format(noId[1
     "264773 264773 nil")
 
 -- Unreleased: Classic's raids and their token quests, items of a later content phase.
-local phases = { GetForItemID = function(_, id) return ({ [21329] = 5, [19325] = 2.5 })[id] end }
+local phases = { GetForItemID = function(_, id) return ({ [21329] = 5, [19325] = 2.5, [22403] = 5 })[id] end }
 local rel = Source.Released({ { item = 1, unreleased = true }, { item = 2, zoneQuest = true, area = 3456 },
-    { item = 3, zoneQuest = true, area = 1637 }, { item = 21329 }, { item = 19325 }, { item = 280998 } }, { [3456] = true }, phases)
+    { item = 3, zoneQuest = true, area = 1637 }, { item = 21329 }, { item = 19325 }, { item = 280998 },
+    { item = 22403, boss = "Cannon Master Willey", raid = false } }, { [3456] = true }, phases)
 local relIds = {}
 for _, d in ipairs(rel) do relIds[#relIds + 1] = d.item end
-check("released: no Classic raid, its quests nor later phases", table.concat(relIds, " "), "3 19325 280998")
+check("released: no Classic raid, its quests nor later phases but dungeon loot", table.concat(relIds, " "), "3 19325 280998 22403")
 -- Raid tokens (Forever's Tier 1): AtlasLoot's "Token for..." lists class icons, pieces and gaps.
 local tokens = {
     GetTokenType = function(id) return ({ [279031] = 6, [5000] = 3 })[id] end,
