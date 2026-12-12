@@ -609,6 +609,9 @@ check("one ring carried, two places: still all upgrades", got[102] and got[102].
 check("data: melee crit percent as rating", Rules.DataStats({ ["MCRIT%"] = 1 }).MCRIT, 14)
 check("data: spell crit percent", Rules.DataStats({ ["SCRIT%"] = 1 }).SCRIT, 14)
 check("data: dodge percent", Rules.DataStats({ ["DODGE%"] = 1 }).DODGE, 12)
+check("data: Hand of Justice's extra attacks (3%, one)", ns.EQUIP_STATS[11815].EXTRA, 3)
+check("extra attacks: worth that much hit for a rogue", Rules.Points("MELEE", { EXTRA = 3 }, "ROGUE"), 3 * 10 * Rules.Profile("ROGUE", "MELEE").weights.HIT)
+check("extra attacks: none for a caster", (Rules.ForRole("CASTER", { EXTRA = 3, SPELLDMG = 5 }, "MAGE")), false)
 check("data: Blackhand's Breadth from the client's tables", ns.EQUIP_STATS[13965]["MCRIT%"], 1)
 check("equip: a stat GetItemStats gives stays", Rules.AddEquipStats({ SPELLDMG = 18 }, { SPELLDMG = 18, HEAL = 18 }).SPELLDMG, 18)
 local equipBefore = ns.EQUIP_STATS
@@ -1380,6 +1383,13 @@ for _, k in ipairs({ "ROLE_DPS", "ROLE_MELEE_DPS", "ROLE_CASTER_DPS", "STAT_FROS
     check("deDE " .. k, de[k] ~= nil, true)
 end
 
+-- School hit talents: Shadow Focus adds its 5% to shadow spells only.
+IsPlayerSpell = function(id) return id == 15260 end
+check("school hit talent: shadow", Rules.SchoolHitTalent(6), 5)
+check("school hit talent: not frost", Rules.SchoolHitTalent(5), 0)
+IsPlayerSpell = nil
+check("school hit talent: none known", Rules.SchoolHitTalent(6), 0)
+
 -- Dynamic hit and crit: a mage with 300 spell power, 11% spell hit (from 110 rating), 10% crit.
 do
     local near = function(a, b) return math.abs(a - b) < 0.01 end
@@ -1445,6 +1455,17 @@ do
     Rules.ReadChar()
     check("dynamic off: fixed weights", Rules.Points("CASTER", { HIT = 20 }, "MAGE"), 29.8)
     ns.Settings.Set("dynamic", nil)
+    -- A dual-wielding rogue at the 8% cap: more hit still lands white swings, at wowsims' post-cap value.
+    M.state.class, hitBonus = "ROGUE", 8
+    GetCombatRating = function(cr) return cr == 6 and hitBonus * 10 or 0 end
+    GetCombatRatingBonus = function(cr) return cr == 6 and hitBonus or 0 end
+    OffhandHasWeapon = function() return true end
+    Rules.ReadChar()
+    check("dual wield: hit past the cap", near(Rules.Points("MELEE", { HIT = 20 }, "ROGUE", Rules.HitRoom("MELEE", "ROGUE", {})), 20 * 1.53), true)
+    OffhandHasWeapon = function() return false end
+    Rules.ReadChar()
+    check("one weapon: hit past the cap is lost", Rules.Points("MELEE", { HIT = 20 }, "ROGUE", Rules.HitRoom("MELEE", "ROGUE", {})), 0)
+    OffhandHasWeapon = nil
     GetCombatRatingBonus, C_Spell, Rules.char, M.state.class = nil, nil, nil, "PRIEST"
     Rules.ReadChar()
 end

@@ -156,7 +156,7 @@ Rules.STAT_KEYS = {
 
 -- Stats every caster and healer has no use for (hit and crit are generic in
 -- Forever: casters use them too).
-local PHYSICAL = { "STR", "AGI", "AP", "RAP", "FAP", "RHIT", "RCRIT", "MHIT", "MCRIT", "DEF", "DODGE", "PARRY", "BLOCK", "BLOCKVAL" }
+local PHYSICAL = { "STR", "AGI", "AP", "RAP", "FAP", "RHIT", "RCRIT", "MHIT", "MCRIT", "EXTRA", "DEF", "DODGE", "PARRY", "BLOCK", "BLOCKVAL" }
 local MAGICAL = { "HEAL", "SPELLDMG", "MP5", "SHIT", "SCRIT" }
 
 local function set(list, more)
@@ -337,12 +337,36 @@ function Rules.ResetWeights()
     profiles, dynamics = {}, {}
 end
 
+-- Talents that add hit to one school's spells (spell modifiers: GetSpellHitModifier leaves them out;
+-- Suppression and Precision add to all spells and are in it). Values from wowsims Forever's trait curves.
+-- GetSpellBonusDamage's school index: 2 holy, 6 shadow.
+-- shortcut: a known talent counts at its last rank (the client tells known, not the rank); read the rank when asked.
+Rules.SCHOOL_HIT_TALENTS = {
+    { spell = 15260, school = 6, pct = 5 },      -- Shadow Focus
+    { spell = 1309957, school = 2, pct = 18 },   -- Holy Precision
+}
+function Rules.SchoolHitTalent(school)
+    local known = IsPlayerSpell or IsSpellKnown
+    local hit = 0
+    for _, t in ipairs(Rules.SCHOOL_HIT_TALENTS) do
+        if school == t.school and known then
+            local ok, has = pcall(known, t.spell)
+            if ok and has then hit = hit + t.pct end
+        end
+    end
+    return hit
+end
+
+-- A dual-wielder's hit past the cap still lands white swings (their miss chance is 27%): what a
+-- point of it is worth, wowsims Forever's post-cap value on this scale (attack power 0.5).
+-- shortcut: no limit at 27% and Enhancement's lower value past 20% left out; gear does not get there.
+Rules.DUAL_WIELD_HIT = { ROGUE = 1.53, ["WARRIOR:FURY"] = 0.29, ["SHAMAN:ENH"] = 1.12 }
+
 -- Hit and crit of the player's own damage roles follow the character (option "dynamic"):
 -- what 1% is worth in the role's damage stat (spell power, attack power) at today's
 -- damage, crit and hit, and hit only up to the cap against a raid boss (three levels up).
 -- Each role: its damage stat, hit and crit keys, the cap in percent and the combat ratings.
--- Caps as wowsims Forever has them (spells 17 %, melee and ranged 8 %).
--- shortcut: a dual-wielder's white hit up to 27 % counts nothing past 8 %; weigh it when asked.
+-- Caps as wowsims Forever has them (spells 17 %, melee and ranged 8 %); dual-wielders past it: DUAL_WIELD_HIT.
 Rules.DYNAMIC = {
     CASTER = { unit = "SPELLDMG", hit = { "HIT", "SHIT" }, crit = { "CRIT", "SCRIT" }, cap = 17, crHit = 8, crCrit = 11 },
     MELEE = { unit = "AP", hit = { "HIT" }, crit = { "CRIT" }, cap = 8, crHit = 6, crCrit = 9 },
@@ -446,12 +470,14 @@ function Rules.ReadChar()
         RANGED = (rSpeed or 0) > 0 and ((rMin or 0) + (rMax or 0)) / 2 * 14 / rSpeed or 0,
     }
     local hitMod = { CASTER = GetSpellHitModifier, MELEE = GetHitModifier, RANGED = GetRangedHitModifier }
+    local schoolHit = Rules.SchoolHitTalent(nuke and nuke.school)
     local critNow = { CASTER = GetSpellCritChance, MELEE = GetCritChance, RANGED = GetRangedCritChance }
-    Rules.char = { class = class }
+    Rules.char = { class = class, dualWield = read(OffhandHasWeapon) == true }
     for role, d in pairs(Rules.DYNAMIC) do
         local spec = Rules.Spec(class, role).id
         local m = Rules.SPEC_CRIT_DAMAGE[class .. ":" .. spec] or Rules.CRIT_DAMAGE[role]
         local hit = (read(GetCombatRatingBonus, d.crHit) or 0) + (read(hitMod[role]) or 0)
+            + (role == "CASTER" and schoolHit or 0)
         local crit = (read(critNow[role], nuke and nuke.school) or 0) / 100   -- spell crit of the nuke's school
         local hitPerPct, critPerPct = perPct(d.crHit, RATING_PER_PCT.hit), perPct(d.crCrit, RATING_PER_PCT.crit)
         Rules.char[role] = {
@@ -476,7 +502,8 @@ function dynamic(class, role)
     if dynamics[key] ~= nil then return dynamics[key] or nil end
     local p, own, ch = Rules.Profile(class, role), custom(class, spec) or {}, c[role]
     local unit = p.weights[d.unit] or 0
-    local w = { hit = {}, weights = {}, over = ch.over, char = ch }
+    local w = { hit = {}, weights = {}, over = ch.over, char = ch,
+        postHit = role == "MELEE" and c.dualWield and (Rules.DUAL_WIELD_HIT[key] or Rules.DUAL_WIELD_HIT[class]) or nil }
     local fixed = Rules.DYNAMIC_FIXED[key]
     for _, k in ipairs(d.hit) do
         w.hit[k] = true
@@ -718,9 +745,16 @@ local function parts(role, stats, class, room)
         if d and d.hit[k] then hit, key = hit + v, k
         elseif w ~= 0 and v ~= 0 then list[#list + 1] = { k, v * w } end
     end
+    -- Extra attacks (Hand of Justice: 3% of swings bring one more) as much as that many percent of hit.
+    -- shortcut: an extra attack counts like any swing (it is a main-hand one) and the cap does not touch it.
+    if (stats.EXTRA or 0) > 0 and not p.exclude.EXTRA then
+        local perPct = d and d.weights.HIT and d.char.hitPerPct * d.weights.HIT or (p.weights.HIT or 0) * Rules.RATING_PER_PCT.HIT
+        if perPct > 0 then list[#list + 1] = { "EXTRA", stats.EXTRA * perPct } end
+    end
     if hit > 0 then
         local counted = math.max(0, math.min(hit, room or hit - math.max(0, d.over)))
-        if counted > 0 then list[#list + 1] = { key, counted * d.weights[key] } end
+        local points = counted * d.weights[key] + (hit - counted) * (d.postHit or 0)
+        if points > 0 then list[#list + 1] = { key, points } end
     end
     return list
 end

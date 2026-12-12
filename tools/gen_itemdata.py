@@ -3,7 +3,8 @@
 item sets with their bonuses, and items' "Equip:" effects, as stats. Read from the spells'
 auras, not their texts: the same on every client language.
 
-    tools/gen_itemdata.py <dir with ItemSet, ItemSetSpell, ItemEffect, ItemXItemEffect, SpellEffect .csv> [build]
+    tools/gen_itemdata.py <dir with ItemSet, ItemSetSpell, ItemEffect, ItemXItemEffect, SpellEffect,
+                           SpellAuraOptions .csv> [build]
 
 Download: https://wago.tools/db2/<Table>/csv?build=<build>.
 """
@@ -38,6 +39,20 @@ def aura_stat(aura, misc):
     return None
 
 
+def extra_attacks(spell, effects, proc_chance):
+    """An "Equip: chance on hit" of extra attacks (Hand of Justice): chance x attacks, in percent of
+    swings; 0 for anything else. Only a flat chance: one per minute (PPM) is left out."""
+    opts = proc_chance.get(spell) or {}
+    chance = float(opts.get("ProcChance") or 0)
+    if not chance or chance > 100 or int(opts.get("SpellProcsPerMinuteID") or 0):
+        return 0
+    attacks = 0
+    for r in effects[spell]:
+        if r["Effect"] == "6" and r["EffectAura"] == "42":    # PROC_TRIGGER_SPELL
+            attacks += sum(float(x["EffectBasePointsF"]) for x in effects[r["EffectTriggerSpell"]] if x["Effect"] == "19")
+    return chance * attacks
+
+
 def read(path):
     with open(path, encoding="utf-8") as f:
         return list(csv.DictReader(f))
@@ -67,7 +82,8 @@ def lua_stats(stats):
 
 def main(folder, build):
     t = {n: read(os.path.join(folder, n + ".csv"))
-         for n in ("ItemSet", "ItemSetSpell", "ItemEffect", "ItemXItemEffect", "SpellEffect")}
+         for n in ("ItemSet", "ItemSetSpell", "ItemEffect", "ItemXItemEffect", "SpellEffect", "SpellAuraOptions")}
+    proc_chance = {r["SpellID"]: r for r in t["SpellAuraOptions"]}
     effects = defaultdict(list)
     for r in t["SpellEffect"]:
         effects[r["SpellID"]].append(r)
@@ -95,6 +111,9 @@ def main(folder, build):
         spell = equip_effects.get(r["ItemEffectID"])
         for k, v in spell_stats(effects[spell]).items() if spell else ():
             items[int(r["ItemID"])][k] += v
+        extra = extra_attacks(spell, effects, proc_chance) if spell else 0
+        if extra:
+            items[int(r["ItemID"])]["EXTRA"] += extra
     out = ["local ADDON, ns = ...", "",
            f"-- Items' \"Equip:\" effects as stats (DB2 ItemEffect + ItemXItemEffect + SpellEffect, {source}).",
            "-- Rules.AddEquipStats adds only what GetItemStats leaves out (percents); a key with % is a percent.",
