@@ -903,17 +903,20 @@ function Rules.EffectRoles(effects, locale, class)
     return any and roles or nil
 end
 
--- Set bonuses as stats: the bonus text (English) -> { stat = value }. A percent ("by 1%") as
--- rating, like Use: effects. Effects no stat stands for (procs, faster casts) give nothing.
--- shortcut: English texts only, other clients weigh no set bonus; add their patterns when asked.
-Rules.SET_BONUS_PATTERNS = {
+-- Effect texts as stats: a set bonus or an "Equip:" line (English) -> { stat = value }; the first
+-- pattern that matches counts. A percent ("by 1.0%") as rating, like Use: effects. Effects no stat
+-- stands for (procs, faster casts) give nothing. Spells' crit and hit before the general ones.
+-- shortcut: English texts only, other clients weigh neither; add their patterns when asked.
+Rules.EFFECT_STAT_PATTERNS = {
     { "increases damage and healing done by magical spells and effects by up to (%d+)", { "SPELLDMG", "HEAL" } },
     { "increases healing done by spells and effects by up to (%d+)", { "HEAL" } },
-    { "improves your chance to get a critical strike with spells by (%d+)%%", { "SCRIT" }, "CRIT" },
-    { "improves your chance to hit with spells by (%d+)%%", { "SHIT" }, "HIT" },
-    { "improves your chance to get a critical strike by (%d+)%%", { "CRIT" }, "CRIT" },
-    { "improves your chance to hit by (%d+)%%", { "HIT" }, "HIT" },
-    { "increases your chance to dodge an attack by (%d+)%%", { "DODGE" }, "DODGE" },
+    { "critical strike with spells by ([%d%.]+)%%", { "SCRIT" }, "CRIT" },
+    { "hit with spells by ([%d%.]+)%%", { "SHIT" }, "HIT" },
+    { "chance to get a critical strike[%a%s]* by ([%d%.]+)%%", { "CRIT" }, "CRIT" },
+    { "improves your chance to hit[%a%s]* by ([%d%.]+)%%", { "HIT" }, "HIT" },
+    { "chance to dodge an attack by ([%d%.]+)%%", { "DODGE" }, "DODGE" },
+    { "chance to parry an attack by ([%d%.]+)%%", { "PARRY" }, "PARRY" },
+    { "chance to block attacks with a shield by ([%d%.]+)%%", { "BLOCK" }, "BLOCK" },
     { "critical strike rating by (%d+)", { "CRIT" } },
     { "hit rating by (%d+)", { "HIT" } },
     { "increased defense %+(%d+)", { "DEF" } },
@@ -924,13 +927,25 @@ Rules.SET_BONUS_PATTERNS = {
     { "%+(%d+) strength", { "STR" } }, { "%+(%d+) agility", { "AGI" } }, { "%+(%d+) stamina", { "STA" } },
     { "%+(%d+) intellect", { "INT" } }, { "%+(%d+) spirit", { "SPI" } },
 }
-function Rules.SetBonusStats(text)
-    local stats, lower = {}, type(text) == "string" and text:lower() or ""
-    for _, p in ipairs(Rules.SET_BONUS_PATTERNS) do
+function Rules.EffectStats(text)
+    local stats, lower = {}, type(text) == "string" and text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):lower() or ""
+    for _, p in ipairs(Rules.EFFECT_STAT_PATTERNS) do
         local n = tonumber(lower:match(p[1]))
         if n then
             for _, k in ipairs(p[2]) do stats[k] = (stats[k] or 0) + (p[3] and pct(p[3], n) or n) end
+            return stats
         end
+    end
+    return stats
+end
+Rules.SetBonusStats = Rules.EffectStats
+
+-- An item's "Equip:" stats added to what GetItemStats gives, never over it: a stat it has
+-- already is the same effect (Forever's ratings); it leaves out percent effects (Blackhand's
+-- Breadth's 1% crit). In place; returns stats.
+function Rules.AddEquipStats(stats, equip)
+    for k, v in pairs(equip or {}) do
+        if stats[k] == nil then stats[k] = v end
     end
     return stats
 end

@@ -603,6 +603,18 @@ got = ids(run({ slot = "FINGER", better = true, bags = true }))
 check("one ring carried, two places: still all upgrades", got[102] and got[102].verdict, "UPGRADE")
 -- Set bonuses: Dal'Rend's text as AtlasLoot gives it; a piece gains the step it makes with the
 -- pieces worn or carried, a worn piece is worth the step lost when it comes off.
+-- "Equip:" percent effects GetItemStats leaves out (Blackhand's Breadth): as rating, never over a stat it gives.
+check("equip: melee and ranged crit 1.0%", Rules.EffectStats("Improves your chance to get a Critical Strike with Melee and Ranged attacks by 1.0%.").CRIT, 14)
+check("equip: spell crit", Rules.EffectStats("Improves your chance to get a critical strike with spells by 1%.").SCRIT, 14)
+check("equip: spell crit is no general crit", Rules.EffectStats("Improves your chance to get a critical strike with spells by 1%.").CRIT, nil)
+check("equip: a stat GetItemStats gives stays", Rules.AddEquipStats({ SPELLDMG = 18 }, { SPELLDMG = 18, HEAL = 18 }).SPELLDMG, 18)
+M.items[215] = item("Breadth of the Warchief", 3, 63, 58, "INVTYPE_TRINKET", 4, 0, {},
+    { tip = { "Equip: Improves your chance to get a Critical Strike with Melee and Ranged attacks by 1.0%." } })
+check("equip: an item with only a percent effect is weighed", ns.Items.Get(215).stats.CRIT, 14)
+local wornBefore = M.state.worn
+M.state.worn = { [13] = 215 }
+check("equip: worn, the effect counts too", ns.Items.Worn(13).stats.CRIT, 14)
+M.state.worn = wornBefore
 check("set bonus: attack power", Rules.SetBonusStats("+50 Attack Power.").AP, 50)
 check("set bonus: crit percent as rating", Rules.SetBonusStats("Improves your chance to get a critical strike by 1%.").CRIT, 14)
 check("set bonus: spell power heals too", Rules.SetBonusStats("Increases damage and healing done by magical spells and effects by up to 23.").HEAL, 23)
