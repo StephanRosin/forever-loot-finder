@@ -2009,7 +2009,7 @@ do
 end
 
 section("Tier sets")
-do
+local function testTierSets()
     local T, W = ns.Tiers, ns.Window
     local oldSpec, oldClass, oldWorn, oldCarried = ns.CharDB().spec, M.state.class, M.state.worn, M.state.carried
     local seen, count, specs = {}, 0, 0
@@ -2084,7 +2084,8 @@ do
     check("tier tab: shows changes without a worn row", not win.worn:IsShown() and win.heads.points.text:GetText(), ns.L.COL_DELTA)
     W.OpenEntry(1)
     check("tier tab: unknown source leaves the map closed", ns.Panel.IsShown(), false)
-    -- One row for the raid token and its matching craft, with distinct stats.
+    -- Raid and crafted gear have distinct stats but count for the same slot.
+    local _, _, beforeCraft = T.List(3)
     local raidID, craftID = 280921, 273923
     local original = Source.ByItem
     local boss = { item = raidID, boss = "Tracker Stillwind", instance = "Mount Hyjal", raid = true }
@@ -2098,20 +2099,36 @@ do
     end
     W.Update()
     local boots = W.Entries()[1]
-    check("tiers: combining the craft keeps 22 rows", #W.Entries(), 22)
+    check("tiers: separate row for the craft", #W.Entries(), 23)
     check("tiers: raid first", boots.item.id, raidID)
-    check("tiers: matching craft", boots.drops[2].item, craftID)
-    check("tiers: separate craft points", boots.crafted.delta, 13)
+    check("tiers: raid has only its boss", #boots.drops == 1 and boots.drops[1].boss, boss.boss)
+    check("tiers: separate craft points", ids(W.Entries())[craftID].delta, 13)
+    check("tiers: raid has no suffix", win.list.rows[1].name:GetText(), boots.item.name)
+    local choices, _, totalsAfter, available = T.List(3, true)
+    check("tiers: both can be upgrades", ids(choices)[raidID] and ids(choices)[craftID] ~= nil, true)
+    check("tiers: show all counts variants", available, 7)
+    check("tiers: full set still six slots", totalsAfter[3].size, 6)
+    check("tiers: full set score unchanged", totalsAfter[3].delta, beforeCraft[3].delta)
     check("tiers: boss and raid in the row", win.list.rows[1].where:GetText():find("Tracker Stillwind · Mount Hyjal", 1, true) ~= nil, true)
     W.OpenEntry(1)
     local panel = ns.Panel.Frame()
     check("tiers: boss in panel", panel.who:GetText(), boss.boss)
+    check("tiers: raid has no materials", panel.mats:IsShown(), false)
+    local function openCraft()
+        for i, e in ipairs(W.Entries()) do if e.item.id == craftID then W.OpenEntry(i) end end
+        for _, row in ipairs(win.list.rows) do
+            if row.entry and row.entry.item.id == craftID then return row end
+        end
+        error("crafted boots not visible")
+    end
+    local row = openCraft()
     check("tiers: materials visible", panel.mats:IsShown(), true)
+    check("tiers: crafted suffix", row.name:GetText(), "Treads of Conviction (crafted)")
+    check("tiers: original name intact", row.entry.item.name, "Treads of Conviction")
     check("tiers: correct spell", panel.spellID, craft.spellID)
     check("tiers: three essence", panel.mats.rows[1].name:GetText():find("3× ", 1, true), 1)
     check("tiers: runecloth bolts", panel.mats.rows[3].hit.id, 14048)
     do
-        local row = win.list.rows[1]
         local oldMenu, options = MenuUtil, {}
         MenuUtil = { CreateContextMenu = function(owner, draw)
             draw(owner, { CreateButton = function(_, text, action)
@@ -2125,8 +2142,6 @@ do
         check("shopping search merges versions", #found, 1)
         check("shopping search keeps both targets", found[1].id == raidID and found[1].craftID, craftID)
         Source.Drops, boots.item.name = drops, raidName
-        check("tier sources show both buttons", #row.versions, 2)
-        click(row.versions[2])
         check("craft heading follows art", select(2, panel.who:GetPoint("TOPLEFT")), panel.art)
         check("craft recipe is above art", select(2, panel.recipe:GetPoint("TOPLEFT")), panel.location)
         check("craft controls item link", row.entry.item.id, craftID)
@@ -2137,20 +2152,19 @@ do
         W.Update()
         check("selected source survives redraw", row.entry.item.id, craftID)
         row:GetScript("OnClick")(row, "RightButton")
-        check("context menu offers both routes", #options, 2)
-        check("context menu defaults to selected source", options[1][1]:find(ns.L.FILTER_CRAFTING, 1, true), 1)
+        check("context menu acts only on this row", #options, 1)
         options[1][2]()
         check("shopping targets the craft only", ns.Shopping.Has(craftID) and not ns.Shopping.Has(raidID), true)
         check("context menu updates the button", row.shop:IsEnabled(), false)
         ns.Shopping.Remove(craftID)
-        click(row.versions[1])
+        W.OpenEntry(1)
         check("back to raid restores boss", panel.who:GetText(), boss.boss)
-        check("raid recipe below boss", select(2, panel.recipe:GetPoint("TOPLEFT")), panel.craftTitle)
+        check("back to raid hides recipe", panel.recipe:IsShown(), false)
         craft.prof = nil
-        click(row.versions[2])
+        openCraft()
         check("without art the heading follows the recipe", select(2, panel.who:GetPoint("TOPLEFT")), panel.recipe)
-        click(row.versions[1])
-        click(row.shop)
+        W.OpenEntry(1)
+        click(win.list.rows[1].shop)
         check("direct add targets the raid", ns.Shopping.Has(raidID) and not ns.Shopping.Has(craftID), true)
         ns.Shopping.Remove(raidID)
         MenuUtil = oldMenu
@@ -2159,15 +2173,42 @@ do
         W.OpenEntry(1)
         check("first row can be revealed again", W.State().offset, 0)
     end
-    local onlyCraft = { item = ns.Items.Get(craftID), drops = { craft } }
-    local onlyRaid = { item = ns.Items.Get(raidID), drops = { boss } }
-    check("loot: combined results", #T.Group({ onlyCraft, onlyRaid }), 1)
-    check("loot: craft only stays available", T.Group({ onlyCraft })[1].item.id, craftID)
+    do
+        local drops, raidName = Source.Drops, boots.item.name
+        Source.Drops = function() return { craft, boss } end
+        boots.item.name = "Treads of Conviction"
+        click(win.tabs.loot)
+        W.State().text = "Treads of Conviction"
+        W.Update()
+        check("loot: search returns both versions", #W.Entries(), 2)
+        for _, r in ipairs(win.list.rows) do
+            if r.entry then
+                local suffix = r.entry.item.id == craftID and " (crafted)" or ""
+                check("loot: source-specific label", r.name:GetText(), "Treads of Conviction" .. suffix)
+            end
+        end
+        W.State().text = ""
+        Source.Drops, boots.item.name = drops, raidName
+        click(win.tabs.tiers)
+    end
     M.state.worn[8] = craftID
     local withCraft, _, wornTotals = T.List(3)
     check("tiers: equipped craft counts as a set piece", wornTotals[3].equipped, 3)
     check("tiers: raid upgrade over its craft", ids(withCraft)[raidID].delta, 36 - 13)
-    check("tiers: equipped craft is marked", ids(withCraft)[raidID].crafted.equipped, true)
+    check("tiers: equipped craft is marked", ids(withCraft)[craftID].equipped, true)
+    local onlyUpgrades = ids(T.List(3, true))
+    check("tiers: worn craft filtered independently", onlyUpgrades[craftID], nil)
+    check("tiers: raid remains an upgrade", onlyUpgrades[raidID] ~= nil, true)
+    do
+        local drops = Source.Drops
+        Source.Drops = function() return { craft, boss } end
+        W.OpenSlot("FEET", 8)
+        check("equipped craft is labelled in loot comparison", win.worn.name:GetText(), "Treads of Conviction (crafted)")
+        check("equipped craft leaves only the raid upgrade", #W.Entries() == 1 and W.Entries()[1].item.id, raidID)
+        Source.Drops = drops
+        W.OpenSlot("HEAD", 1)
+        click(win.tabs.tiers)
+    end
     M.state.worn[8], Source.ByItem, M.items[craftID] = nil, original, nil
     W.Update()
     click(win.tiers.picks[4])
@@ -2203,6 +2244,7 @@ do
     ns.Items.Reset()
     ns.CharDB().spec, M.state.class, M.state.worn, M.state.carried = oldSpec, oldClass, oldWorn, oldCarried
 end
+testTierSets()
 
 print(("%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

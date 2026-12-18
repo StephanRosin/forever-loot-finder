@@ -23,10 +23,11 @@ in points for equipping the full set, keeping any pieces you already wear and le
 T1 has six pieces, so your wrists and belt stay equipped. Each row shows one independent swap against worn gear.
 Items in bags and the regular loot filters have no effect here. Pick a tier or use **Upgrades only** to narrow the list.
 
-Each row shows the boss and instance or the quest. For T1 shoulders, hands, legs and feet, the raid token
-and the matching craft share a row. The full set and initial ranking use raid stats. Expand the row and
-choose **Raid** or **Crafting** to switch its stats, level, link and shopping list target. Right-clicking
-also offers both versions. The shopping list search groups them under one name.
+Raid gear appears under its normal name. For T1 shoulders, hands, legs and feet the matching
+**(crafted)** item has its own row in both Loot and Tier sets. Each variant is scored, filtered and
+sorted independently. The full set comparison uses just the six raid pieces. Wearing either version
+counts toward the set. Open a row for the boss or recipe and add that exact item to the shopping list.
+The shopping list search groups both versions under one name and offers a choice of source.
 
 The crafting panel shows the recipe, requirements and materials. Prices and totals cover only missing
 quantities. **Add missing materials to shopping list** sets a target for one craft, including what is

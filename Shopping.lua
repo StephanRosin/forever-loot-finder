@@ -216,7 +216,7 @@ function Shopping.Line(entry)
     local item = ns.Items.Get(id) or {}
     ns.Items.Request(item.id and item)
     return {
-        name = item.name or "…", icon = item.icon, quality = item.quality, origin = Shopping.Origin(id),
+        name = ns.Tiers.DisplayName(id, item.name) or "…", icon = item.icon, quality = item.quality, origin = Shopping.Origin(id),
         have = have, goal = entry.goal, done = have >= entry.goal, here = Shopping.DropsHere(id),
     }
 end
@@ -229,11 +229,15 @@ function Shopping.Search(text)
     if #text < Shopping.MIN_SEARCH then return {} end
     local found = {}
     local list = ns.Filter.Run(ns.Filter.Options({ text = text }))
-    for _, e in ipairs(ns.Tiers.Group(list)) do
+    -- The add dialog is a name lookup. Offer a source menu for matching pairs.
+    local matches = {}
+    for _, e in ipairs(list) do matches[e.item.id] = true end
+    for _, e in ipairs(list) do
         local item = e.item
-        if item.classID ~= RECIPE then
+        if item.classID ~= RECIPE and not matches[ns.Tiers.RaidFor(item.id)] then
+            local craftID = ns.Tiers.CraftFor(item.id)
             found[#found + 1] = { id = item.id, name = item.name, quality = item.quality,
-                craftID = e.crafted and e.crafted.item.id,
+                craftID = matches[craftID] and craftID or nil,
                 start = item.name:lower():find(text, 1, true) == 1 }
         end
     end

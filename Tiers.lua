@@ -207,33 +207,14 @@ local function sources(id)
     return drops
 end
 
--- Add the other way to obtain the piece to the very same row. Its own item
--- link and score still belong to the crafted version.
-local function attachCraft(entry, craft)
-    for _, d in ipairs(craft.drops) do
-        if d.craft then
-            entry.craftSource, entry.crafted = d, craft
-            entry.drops[#entry.drops + 1] = d
-            return true
-        end
-    end
-end
-
 function Tiers.IsCraft(id) return raidFor[id] ~= nil end
+function Tiers.RaidFor(id) return raidFor[id] end
+function Tiers.CraftFor(id) return craftFor[id] end
 
--- In the ordinary finder only combine versions that passed its filters.
--- With raids disabled, the craft keeps its own row, level and points.
-function Tiers.Group(list)
-    local raids, out = {}, {}
-    for _, e in ipairs(list) do
-        if craftFor[e.item.id] then raids[e.item.id] = e end
-    end
-    if not next(raids) then return list end
-    for _, e in ipairs(list) do
-        local raid = raids[raidFor[e.item.id]]
-        if not raid or not attachCraft(raid, e) then out[#out + 1] = e end
-    end
-    return out
+-- Leave the real item name intact for links, tooltips and name searches.
+function Tiers.DisplayName(id, name)
+    if name and raidFor[id] then return name .. " (crafted)" end
+    return name
 end
 
 local function piece(gear, set, tier, i, id)
@@ -267,25 +248,30 @@ function Tiers.List(selected, upgrades, sort)
         gear.worn[inv] = Items.Worn(inv)
         count(gear.counts, gear.worn[inv], 1)
     end
-    local list, totals, unknown = {}, {}, 0
+    local list, totals, unknown, available = {}, {}, 0, 0
+    local function offer(e)
+        available = available + 1
+        if e.unclear then unknown = unknown + 1 end
+        if not upgrades or e.verdict == "UPGRADE" then list[#list + 1] = e end
+    end
     for tier, set in ipairs(Tiers.Sets(class, gear.role)) do
         local pieces, equipped = {}, 0
         for i, id in ipairs(set) do
+            -- One slot in the full raid set, two independent upgrade candidates.
             local e = piece(gear, set, tier, i, id)
-            local craftID = craftFor[id]
-            if craftID and #Source.ByItem(craftID) > 0 then
-                attachCraft(e, piece(gear, set, tier, i, craftID))
-            end
             pieces[i] = e
+            local craftID = craftFor[id]
             local worn = gear.worn[e.slot.inv[1]]
             if e.equipped or (worn and worn.id == craftID) then equipped = equipped + 1 end
             if not selected or tier == selected then
-                if e.unclear then unknown = unknown + 1 end
-                if not upgrades or e.verdict == "UPGRADE" then list[#list + 1] = e end
+                offer(e)
+                if craftID and #Source.ByItem(craftID) > 0 then
+                    offer(piece(gear, set, tier, i, craftID))
+                end
             end
         end
         totals[tier] = { name = set.name, equipped = equipped, size = #set, delta = compare(gear, pieces) }
     end
     table.sort(list, ns.Filter.Compare(sort or "POINTS"))
-    return list, unknown, totals
+    return list, unknown, totals, available
 end

@@ -69,8 +69,8 @@ local function build(parent)
     art:SetSize(MAP_W, MODEL_H)
     -- A craft's recipe source, under its skill.
     panel.recipe = UI.Text(panel, 11, "text")
-    panel.recipe:SetPoint("TOPLEFT", panel.location, "BOTTOMLEFT", 0, -3)
-    panel.recipe:SetPoint("TOPRIGHT", panel.location, "BOTTOMRIGHT", 0, -3)
+    panel.recipe:SetPoint("TOPLEFT", panel.location, "BOTTOMLEFT", 0, -6)
+    panel.recipe:SetPoint("TOPRIGHT", panel.location, "BOTTOMRIGHT", 0, -6)
     panel.recipe:SetWordWrap(true)
     art:SetPoint("TOPLEFT", panel.recipe, "BOTTOMLEFT", 0, -8)
     -- Both sheets stay loaded side by side and only their alpha flips:
@@ -108,10 +108,6 @@ local function build(parent)
     panel.whoDetail:SetPoint("TOPLEFT", panel.who, "BOTTOMLEFT", 0, -3)
     panel.whoDetail:SetPoint("TOPRIGHT", panel.who, "BOTTOMRIGHT", 0, -3)
     panel.whoDetail:SetWordWrap(true)
-
-    panel.craftTitle = UI.Text(panel, 13, "title")
-    panel.craftTitle:SetPoint("TOPLEFT", panel.whoDetail, "BOTTOMLEFT", 0, -12)
-    panel.craftTitle:SetPoint("TOPRIGHT", panel.whoDetail, "BOTTOMRIGHT", 0, -12)
 
     -- "Track recipe": Blizzard's recipe tracking, shown by its objective tracker
     -- and by Forever Quest Log (the crafted item as heading, reagents as objectives).
@@ -272,12 +268,8 @@ function Panel.Show(parent, entry, onClose)
     panel.location:SetText(place and place.location or drop.world and L.WORLD_WHERE or drop.rep and L.REP_WHERE or drop.quest and not drop.raid and L.QUEST or (drop.raid and L.RAID or L.DUNGEON))
     showMap(place)
     local model = panel.model
-    -- The raid recipe hangs below the boss. In crafting the heading hangs
-    -- below the recipe (via the art, if present). Detach both before switching.
     panel.who:ClearAllPoints()
-    panel.recipe:ClearAllPoints()
-    local extra = not drop.craft and entry.craftSource or nil
-    local craft = extra or (drop.craft and drop)
+    local craft = drop.craft and drop
     local rows, missing, pending
     if craft then rows, missing, pending = ns.Shopping.Materials(craft) end
     -- Leave enough height for the material rows, prices and two lines of hints.
@@ -291,27 +283,19 @@ function Panel.Show(parent, entry, onClose)
     local above = artName and art or drop.craft and panel.recipe or (drop.world or drop.rep) and panel.location or panel.entrance
     panel.who:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -12)
     panel.who:SetPoint("TOPRIGHT", above, "BOTTOMRIGHT", 0, -12)
-    -- For a raid piece with a recipe, keep the map and boss above the materials.
-    local heading = extra and panel.craftTitle or panel.who
-    panel.craftTitle:SetShown(extra ~= nil)
-    if extra then panel.craftTitle:SetText(L.CRAFT_NAME:format(extra.instance, extra.skill or 0)) end
     panel.track:ClearAllPoints()
-    panel.track:SetPoint("RIGHT", heading, "RIGHT", 0, 0)
+    panel.track:SetPoint("RIGHT", panel.who, "RIGHT", 0, 0)
     local recipe = craft and Panel.RecipeText(craft.spellID, craft.item)
     if craft and ns.Tiers.IsCraft(craft.item) and entry.slot then
         local key = entry.slot.key
         local unlock = key == "LEGS" and L.TIERS_LEGS or L.TIERS_SPECIALTY:format(L["SLOT_" .. key])
         recipe = recipe and (recipe .. "\n" .. unlock) or unlock
     end
-    local anchor = extra and heading or panel.location
-    panel.recipe:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
-    panel.recipe:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -6)
     panel.recipe:SetText(recipe or "")
     panel.recipe:SetShown(recipe ~= nil)
-    local start = extra and recipe and panel.recipe or heading
     panel.mats:ClearAllPoints()
-    panel.mats:SetPoint("TOPLEFT", start, "BOTTOMLEFT", 0, -12)
-    panel.mats:SetPoint("TOPRIGHT", start, "BOTTOMRIGHT", 0, -12)
+    panel.mats:SetPoint("TOPLEFT", panel.who, "BOTTOMLEFT", 0, -12)
+    panel.mats:SetPoint("TOPRIGHT", panel.who, "BOTTOMRIGHT", 0, -12)
     panel.mats:SetShown(craft and true or false)
     panel.mats.drop = craft
     if craft then Panel.ShowMats(rows, missing, pending) end
@@ -351,22 +335,18 @@ function Panel.Show(parent, entry, onClose)
         panel.who:SetText(drop.boss)
         local rate = drop.rate and L.DROP_RATE:format(ns.Window.RateLabel(drop.rate, drop.chest)) or ""
         panel.whoDetail:SetText(drop.chest and (L.RAID_CHEST:format(drop.chest) .. "\n" .. rate) or rate)
-        if extra then
-            model:Hide()
+        local display = ns.Source.Display(drop.npcID)
+        model:Show()
+        if model.ClearModel then model:ClearModel() end
+        if display then
+            model:SetDisplayInfo(display)
+        elseif drop.npcID then
+            model:SetCreature(drop.npcID)
         else
-            local display = ns.Source.Display(drop.npcID)
-            model:Show()
-            if model.ClearModel then model:ClearModel() end
-            if display then
-                model:SetDisplayInfo(display)
-            elseif drop.npcID then
-                model:SetCreature(drop.npcID)
-            else
-                model:Hide()
-            end
-            model.facing = 0
-            model:SetFacing(0)
+            model:Hide()
         end
+        model.facing = 0
+        model:SetFacing(0)
     end
     panel:Show()
 end
