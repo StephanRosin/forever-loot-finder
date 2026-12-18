@@ -219,6 +219,8 @@ local function attachCraft(entry, craft)
     end
 end
 
+function Tiers.IsCraft(id) return raidFor[id] ~= nil end
+
 -- In the ordinary finder only combine versions that passed its filters.
 -- With raids disabled, the craft keeps its own row, level and points.
 function Tiers.Group(list)
@@ -248,6 +250,8 @@ local function piece(gear, set, tier, i, id)
     elseif worn and not worn.loaded then
         e.unclear = true
     elseif equipped then
+        local _, main = Rules.Points(gear.role, item.stats, gear.class)
+        e.roles[1] = { role = gear.role, main = main }
         e.delta = 0
     else
         e.delta = compare(gear, { e }, e)

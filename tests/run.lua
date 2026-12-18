@@ -597,6 +597,7 @@ check("the main list counts the bags too", ids(run({ slot = "CHEST", better = tr
 M.state.carried = { 104 }
 M.state.worn = { [13] = 106, [14] = 114 }
 got = ids(run({ slot = "CHEST", better = true, bags = true }))
+check("bag comparison points to the actual item", got[113].against.bag and got[113].against.id, 104)
 check("empty chest, robe in the bags: compared with it", got[113] and math.floor(got[113].delta + 0.5), 7)
 M.state.carried = { 101 }
 M.state.worn = {}
@@ -874,6 +875,26 @@ check("row tooltip: compared with the worn", seen:find("Compared with Robe of He
 check("from a slot: that slot", ns.Window.State().slot, "CHEST")
 check("from a slot: its entries", ns.Window.Entries()[1].item.equipLoc:find("CHEST", 1, true) ~= nil
     or ns.Window.Entries()[1].item.equipLoc == "INVTYPE_ROBE", true)
+do
+    local win = ns.Window.Frame()
+    local function search(text)
+        win.search:SetText(text)
+        win.search:GetScript("OnTextChanged")(win.search)
+    end
+    search("plate")
+    check("global search pauses source filters", win.sourceChips[1]:IsEnabled(), false)
+    check("global search pauses slot selection", win.slots[1]:IsEnabled(), false)
+    check("global search hides the worn row", win.worn:IsShown(), false)
+    check("global search labels absolute scores", win.heads.points.text:GetText(), ns.L.COL_POINTS)
+    check("global search explains its scope", win.slotName:GetText(), ns.L.GLOBAL_SEARCH)
+    check("global search has no comparison", ns.Window.Entries()[1].delta, nil)
+    win.search.clear:GetScript("OnClick")(win.search.clear)
+    check("clear button empties the search", win.search:GetText(), "")
+    search("")
+    check("clearing restores the slot", win.worn:IsShown() and ns.Window.State().slot, "CHEST")
+    check("clearing restores filters", win.sourceChips[1]:IsEnabled(), true)
+    check("clearing restores comparison", win.heads.points.text:GetText(), ns.L.COL_DELTA)
+end
 local function openItem(id)
     for i, e in ipairs(ns.Window.Entries()) do if e.item.id == id then ns.Window.OpenEntry(i) return true end end
 end
@@ -900,7 +921,7 @@ check("panel: marker where the entrance is", math.floor(mx + 0.5) .. "/" .. math
 check("panel: the boss", P.who:GetText(), "Cookie")
 check("panel: model shown", P.model:IsShown(), true)
 openItem(104)
-check("panel: raid without map", P.map.none:IsShown(), true)
+check("panel: skip the empty map for a raid", P.map:IsShown(), false)
 openItem(130)
 check("panel: quest", P.who:GetText(), "Quest: Red Silk Bandanas")
 check("panel: no model for a quest", P.model:IsShown(), false)
@@ -994,6 +1015,36 @@ check("panel: price each and line total", mats.rows[1].each:GetText() .. " / " .
 check("panel: no price: dash", mats.rows[2].each:GetText(), "–")
 check("panel: sum of those with a price", mats.total:GetText(), Prices.Money(6000))
 check("fresh prices, one missing: only that hint", mats.hints[1]:GetText(), ns.L.MATS_SOME)
+do
+    local shop = ns.Shopping
+    M.state.bags = { [14047] = 4, [14341] = 1 }
+    M.Fire("BAG_UPDATE_DELAYED")
+    check("material cost is for two missing cloth", mats.total:GetText(), Prices.Money(2000))
+    check("stock covers the unpriced thread", mats.hints[1]:GetText(), "")
+    check("enough thread needs no purchase", mats.rows[2].sum:GetText(), "–")
+    mats.add:GetScript("OnClick")(mats.add)
+    check("only missing materials go on the list", shop.Has(14047) and not shop.Has(14341), true)
+    check("goal includes the four already in bags", shop.Entries()[1].goal, 6)
+    check("added materials disable the action", mats.add:IsEnabled(), false)
+    shop.AddMissing(mats.drop)
+    check("no duplicate recipe on repeat", #shop.Entries(), 1)
+    shop.SetGoal(14047, 10)
+    M.state.bags[14341] = 0
+    M.Fire("BAG_UPDATE_DELAYED")
+    check("missing thread enables the button again", mats.add:IsEnabled(), true)
+    shop.AddMissing(mats.drop)
+    check("larger existing goal survives", shop.Entries()[1].goal, 10)
+    check("also add missing thread", shop.Has(14341), true)
+    shop.Remove(14047)
+    shop.Remove(14341)
+    M.state.bags[14047], M.state.bags[14341] = 6, 2
+    M.Fire("BAG_UPDATE_DELAYED")
+    check("all available hides the button", mats.add:IsShown(), false)
+    check("no scan needed for owned materials", mats.totalLabel:GetText(), ns.L.MATS_READY)
+    local rows = shop.Materials({ reagents = { 14047, 14047 }, counts = { 4, 5 } })
+    check("combine repeat slots before subtracting bags", #rows == 1 and rows[1].left, 3)
+    M.state.bags = nil
+end
 ForeverLootFinderDB.prices["Testrealm-Alliance"].at = time() - 3 * 86400
 ns.Panel.Refresh()
 check("prices older than 2 days: second hint", mats.hints[2]:GetText(), ns.L.MATS_OLD)
@@ -2059,6 +2110,48 @@ do
     check("tiers: correct spell", panel.spellID, craft.spellID)
     check("tiers: three essence", panel.mats.rows[1].name:GetText():find("3× ", 1, true), 1)
     check("tiers: runecloth bolts", panel.mats.rows[3].hit.id, 14048)
+    do
+        local row = win.list.rows[1]
+        local oldMenu, options = MenuUtil, {}
+        MenuUtil = { CreateContextMenu = function(owner, draw)
+            draw(owner, { CreateButton = function(_, text, action)
+                options[#options + 1] = { text, action }
+            end })
+        end }
+        local drops, raidName = Source.Drops, boots.item.name
+        Source.Drops = function() return { craft, boss } end
+        boots.item.name = "Treads of Conviction"
+        local found = ns.Shopping.Search("Treads of Conviction")
+        check("shopping search merges versions", #found, 1)
+        check("shopping search keeps both targets", found[1].id == raidID and found[1].craftID, craftID)
+        Source.Drops, boots.item.name = drops, raidName
+        check("tier sources show both buttons", #row.versions, 2)
+        click(row.versions[2])
+        check("craft controls item link", row.entry.item.id, craftID)
+        check("craft controls points", row.points:GetText(), "+13.0")
+        check("craft controls level", row.ilvl:GetText(), "60")
+        check("craft controls panel", panel.title:GetText(), craft.instance)
+        check("craft shows unlock", panel.recipe:GetText():find("Guardians of Hyjal", 1, true) ~= nil, true)
+        W.Update()
+        check("selected source survives redraw", row.entry.item.id, craftID)
+        row:GetScript("OnClick")(row, "RightButton")
+        check("context menu offers both routes", #options, 2)
+        check("context menu defaults to selected source", options[1][1]:find(ns.L.FILTER_CRAFTING, 1, true), 1)
+        options[1][2]()
+        check("shopping targets the craft only", ns.Shopping.Has(craftID) and not ns.Shopping.Has(raidID), true)
+        check("context menu updates the button", row.shop:IsEnabled(), false)
+        ns.Shopping.Remove(craftID)
+        click(row.versions[1])
+        check("back to raid restores boss", panel.who:GetText(), boss.boss)
+        click(row.shop)
+        check("direct add targets the raid", ns.Shopping.Has(raidID) and not ns.Shopping.Has(craftID), true)
+        ns.Shopping.Remove(raidID)
+        MenuUtil = oldMenu
+        W.OpenEntry(8)
+        check("expanding the last visible row scrolls down", W.State().offset > 0, true)
+        W.OpenEntry(1)
+        check("first row can be revealed again", W.State().offset, 0)
+    end
     local onlyCraft = { item = ns.Items.Get(craftID), drops = { craft } }
     local onlyRaid = { item = ns.Items.Get(raidID), drops = { boss } }
     check("loot: combined results", #T.Group({ onlyCraft, onlyRaid }), 1)
@@ -2072,6 +2165,20 @@ do
     W.Update()
     click(win.tiers.picks[4])
     check("tier tab: select T1", #W.Entries(), 6)
+    win.list:GetScript("OnMouseWheel")(win.list, -1)
+    check("cannot scroll a list that fits", W.State().offset, 0)
+    check("no scrollbar for six visible rows", win.list.thumb:IsShown(), false)
+    do
+        local worn = M.state.worn
+        M.state.worn = {}
+        for _, e in ipairs(W.Entries()) do M.state.worn[e.slot.inv[1]] = e.item.id end
+        click(win.tiers.upgrades)
+        check("complete set message", win.list.empty:GetText(), ns.L.TIERS_DONE:format("T1"))
+        check("complete set offers all pieces", win.list.showAll:IsShown(), true)
+        click(win.list.showAll)
+        check("one click brings back all six", #W.Entries(), 6)
+        M.state.worn = worn
+    end
     click(win.tiers.upgrades)
     check("tier tab: upgrades filter", #W.Entries(), 3)
     click(win.heads.ilvl)

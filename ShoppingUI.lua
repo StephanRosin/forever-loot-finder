@@ -165,13 +165,29 @@ end
 
 -- Menus -----------------------------------------------------------------------
 
-function ShoppingUI.LootMenu(owner, id)
+local function itemAction(root, id, source, after)
+    local listed = Shopping.Has(id)
+    local label = listed and L.SHOP_REMOVE or L.SHOP_ADD_THIS
+    if source then
+        local item = ns.Items.Get(id)
+        local level = item and item.ilvl
+        label = source .. (level and (" · " .. L.COL_ILVL .. " " .. level) or "") .. "  –  " .. label
+    end
+    root:CreateButton(label, function()
+        if listed then Shopping.Remove(id) else Shopping.Add(id) end
+        if after then after() end
+    end)
+end
+
+function ShoppingUI.LootMenu(owner, id, otherID, after)
     if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
     MenuUtil.CreateContextMenu(owner, function(_, root)
-        if Shopping.Has(id) then
-            root:CreateButton(L.SHOP_REMOVE, function() Shopping.Remove(id) end)
-        else
-            root:CreateButton(L.SHOP_ADD_THIS, function() Shopping.Add(id) end)
+        for _, target in ipairs({ id, otherID }) do
+            local source
+            if otherID then
+                source = ns.Tiers.IsCraft(target) and L.FILTER_CRAFTING or L.RAID
+            end
+            itemAction(root, target, source, after)
         end
     end)
 end
@@ -214,9 +230,13 @@ local function field(parent, width)
     return box
 end
 
-local function take(id)
-    if not id then return end
-    Shopping.Add(id)
+local function take(button)
+    if not button or not button.id then return end
+    if button.craftID then
+        ShoppingUI.LootMenu(button, button.id, button.craftID, function() dialog:Hide() end)
+        return
+    end
+    Shopping.Add(button.id)
     dialog:Hide()
 end
 
@@ -233,12 +253,12 @@ local function suggest()
     dialog.selected = #results > 0 and math.min(dialog.selected or 1, #results) or nil
     for i, b in ipairs(dialog.buttons) do
         local r = results[i]
-        b.id = r and r.id
+        b.id, b.craftID = r and r.id, r and r.craftID
         if r then
             b.icon:SetTexture(ns.Items.Get(r.id).icon)
-            local listed = Shopping.Has(r.id)
+            local listed = Shopping.Has(r.id) and (not r.craftID or Shopping.Has(r.craftID))
             b.text:SetText(nameText({ name = r.name, quality = r.quality,
-                origin = Shopping.Origin(r.id) }) .. (listed and ("  |cff999999– %s|r"):format(L.SHOP_LISTED) or ""))
+                origin = r.craftID and (L.RAID .. " / " .. L.FILTER_CRAFTING) or Shopping.Origin(r.id) }) .. (listed and ("  |cff999999– %s|r"):format(L.SHOP_LISTED) or ""))
             b:SetAlpha(listed and 0.55 or 1)
         end
         b:SetShown(r ~= nil)
@@ -287,7 +307,7 @@ local function buildDialog()
         b.text:SetPoint("RIGHT", b, "RIGHT", -4, 0)
         b.text:SetJustifyH("LEFT")
         b.text:SetWordWrap(false)
-        b:SetScript("OnClick", function(self) take(self.id) end)
+        b:SetScript("OnClick", function(self) take(self) end)
         b:SetScript("OnEnter", function(self)
             dialog.selected = i
             paintSuggestions()
@@ -300,8 +320,7 @@ local function buildDialog()
     end
 
     local function enter()
-        local r = dialog.results[dialog.selected or 0]
-        take(r and r.id)
+        take(dialog.buttons[dialog.selected or 0])
     end
     dialog.search:SetScript("OnTextChanged", function(_, typed)
         if typed then dialog.selected = 1 end

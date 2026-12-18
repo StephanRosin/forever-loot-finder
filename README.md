@@ -3,7 +3,7 @@
 A gear finder for WoW: Forever. Pick a class, one of its specs and an equipment slot, and the list shows every
 dungeon and raid drop, world drop, dungeon quest reward (blue and better) and crafted item that suits them, sorted by
 points for the spec (trinkets' Use effects counted at 75%; the weights can be changed per class and spec
-under Options → Advanced), with where to get it. "Better than worn" compares each item with what you wear in that slot: **Upgrade**
+under Options → Advanced), with where to get it. "Better than my gear" compares each item with the gear you wear and carry for that slot. The verdict is **Upgrade**
 (more for the role, no less of its main stat) or **Alternative** (about as good, or a judgement call such as less
 healing but more spirit). A search button on every slot of the character window opens the list for that slot.
 
@@ -11,7 +11,9 @@ Clicking a row opens a panel beside the list: the zone's map with the dungeon's 
 3D model, or the quest and its giver, or the profession, skill and reagents under an animated
 scene of the profession, with the reagents' auction house prices (Auctionator's, or the addon's own Scan button
 on the auction house). Hovering a row shows what it gives or
-takes against the worn item, stat by stat. Styled like the other Forever addons, registered with Forever Themes.
+takes against the comparison item, stat by stat. The tooltip identifies items from your bags.
+Typing a name searches all items, pauses the slot and filters and shows absolute points. Clear the
+search to restore the previous comparison. Use the arrow on Dungeons or Raids to choose instances. Styled like the other Forever addons, registered with Forever Themes.
 English and German.
 
 ## Tier sets
@@ -22,9 +24,13 @@ T1 has six pieces, so your wrists and belt stay equipped. Each row shows one ind
 Items in bags and the regular loot filters have no effect here. Pick a tier or use **Upgrades only** to narrow the list.
 
 Each row shows the boss and instance or the quest. For T1 shoulders, hands, legs and feet, the raid token
-and the matching craft share a row. The headline score and full set use raid stats. Open the row to see the
-crafted item's own comparison, recipe unlock and materials. When only crafting is selected in the regular
-finder, the crafted item's stats and level appear directly in the list.
+and the matching craft share a row. The full set and initial ranking use raid stats. Expand the row and
+choose **Raid** or **Crafting** to switch its stats, level, link and shopping list target. Right-clicking
+also offers both versions. The shopping list search groups them under one name.
+
+The crafting panel shows the recipe, requirements and materials. Prices and totals cover only missing
+quantities. **Add missing materials to shopping list** sets a target for one craft, including what is
+already in the bags. Repeating the action preserves larger goals and does not add quantities together.
 
 Both comparisons include known stat bonuses gained or lost and use the same hit limits as the finder when
 dynamic weights are on. Special effects without a stat value are outside the score. A missing total means the

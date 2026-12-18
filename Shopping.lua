@@ -54,6 +54,45 @@ function Shopping.Add(id, goal)
     changed()
 end
 
+-- Goals are totals in the bags. A repeated click must neither double a
+-- recipe nor reduce a larger goal the player has already set.
+function Shopping.Materials(drop)
+    local ids, counts = ns.Source.Reagents(drop)
+    local rows, byID = {}, {}
+    for i, id in ipairs(ids) do
+        local row = byID[id]
+        if not row then
+            row = { id = id, have = C_Item.GetItemCount(id) or 0, need = 0 }
+            byID[id], rows[#rows + 1] = row, row
+        end
+        row.need = row.need + (counts[i] or 1)
+    end
+    local missing, pending = {}, false
+    for _, row in ipairs(rows) do
+        row.left = math.max(0, row.need - row.have)
+        if row.left > 0 then
+            missing[#missing + 1] = row
+            local _, e = find(row.id)
+            if not e or e.goal < row.need then pending = true end
+        end
+    end
+    return rows, missing, pending
+end
+
+function Shopping.AddMissing(drop)
+    local _, missing, pending = Shopping.Materials(drop)
+    if not pending then return end
+    for _, row in ipairs(missing) do
+        local _, e = find(row.id)
+        if e then
+            e.goal = math.max(e.goal, validGoal(row.need))
+        else
+            table.insert(data().entries, { itemID = row.id, goal = validGoal(row.need) })
+        end
+    end
+    changed()
+end
+
 function Shopping.SetGoal(id, goal)
     local _, e = find(id)
     if e then
@@ -189,10 +228,12 @@ function Shopping.Search(text)
     text = (text or ""):lower()
     if #text < Shopping.MIN_SEARCH then return {} end
     local found = {}
-    for _, e in ipairs(ns.Filter.Run(ns.Filter.Options({ text = text }))) do
+    local list = ns.Filter.Run(ns.Filter.Options({ text = text }))
+    for _, e in ipairs(ns.Tiers.Group(list)) do
         local item = e.item
         if item.classID ~= RECIPE then
             found[#found + 1] = { id = item.id, name = item.name, quality = item.quality,
+                craftID = e.crafted and e.crafted.item.id,
                 start = item.name:lower():find(text, 1, true) == 1 }
         end
     end

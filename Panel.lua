@@ -63,9 +63,6 @@ local function build(parent)
     map.ring:SetTexture("Interface\\Buttons\\WHITE8X8")
     map.ring:SetSize(34, 34)
     if map.ring.SetMask then map.ring:SetMask("Interface\\CharacterFrame\\TempPortraitAlphaMask") end
-    map.none = UI.Text(map, 12, "muted")
-    map.none:SetPoint("CENTER")
-    map.none:SetText(L.NO_MAP)
     panel.map = map
 
     local art = CreateFrame("Frame", nil, panel)
@@ -136,6 +133,10 @@ local function build(parent)
         mats.hints[i] = UI.Text(mats, 11, "accent")
         mats.hints[i]:SetWordWrap(true)
     end
+    mats.add = UI.Chip(mats, function() return mats.action or "" end, function() return false end, nil, { dot = true })
+    mats.add:SetScript("OnClick", function()
+        if mats.drop then ns.Shopping.AddMissing(mats.drop) end
+    end)
     mats:Hide()
     panel.mats = mats
 
@@ -191,7 +192,7 @@ local function showMap(place)
     end
     map.marker:SetShown(drawn == true)
     map.ring:SetShown(drawn == true)
-    map.none:SetShown(not drawn)
+    map:SetShown(drawn == true)
     if drawn then
         local x, y = e.x * MAP_W, -e.y * map:GetHeight()
         map.marker:ClearAllPoints()
@@ -199,6 +200,10 @@ local function showMap(place)
         map.ring:ClearAllPoints()
         map.ring:SetPoint("CENTER", map, "TOPLEFT", x, y)
     end
+    panel.entrance:ClearAllPoints()
+    local above = drawn and map or panel.location
+    panel.entrance:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -6)
+    panel.entrance:SetPoint("TOPRIGHT", above, "BOTTOMRIGHT", 0, -6)
     panel.entrance:SetText(e and (e.detail or e.label) or "")
 end
 
@@ -264,36 +269,50 @@ function Panel.Show(parent, entry, onClose)
     panel.onClose, panel.entry, panel.parent = onClose, entry, parent
     local drop, place = pick(entry)
     panel.title:SetText(place and place.name or drop.world and L.WORLD_DROP or drop.instance)
-    panel.location:SetText(place and place.location or drop.world and L.WORLD_WHERE or drop.rep and L.REP_WHERE or drop.zoneQuest and not drop.raid and L.QUEST or (drop.raid and L.RAID or L.DUNGEON))
+    panel.location:SetText(place and place.location or drop.world and L.WORLD_WHERE or drop.rep and L.REP_WHERE or drop.quest and not drop.raid and L.QUEST or (drop.raid and L.RAID or L.DUNGEON))
     showMap(place)
     local model = panel.model
-    panel.map:SetShown(not drop.craft and not drop.world and not drop.rep)
     panel.who:ClearAllPoints()
-    local artName = drop.craft and Panel.ArtFor(drop.prof)
+    local extra = not drop.craft and entry.craftSource or nil
+    local craft = extra or (drop.craft and drop)
+    local rows, missing, pending
+    if craft then rows, missing, pending = ns.Shopping.Materials(craft) end
+    -- Leave enough height for the material rows, prices and two lines of hints.
+    local artName = drop.craft and #rows <= 4 and Panel.ArtFor(drop.prof)
     local art = panel.art
     if artName and artName ~= art.name then
         for i, tex in ipairs(art.sheets) do tex:SetTexture(ART_DIR .. artName .. "_" .. i .. ".png") end
     end
     art.name, art.frame, art.t = artName, nil, 0
-    art:SetShown(artName ~= nil)
+    art:SetShown(not not artName)
     local above = artName and art or drop.craft and panel.recipe or (drop.world or drop.rep) and panel.location or panel.entrance
     panel.who:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -12)
     panel.who:SetPoint("TOPRIGHT", above, "BOTTOMRIGHT", 0, -12)
     -- For a raid piece with a recipe, keep the map and boss above the materials.
-    local extra = not drop.craft and entry.craftSource or nil
-    local craft = extra or (drop.craft and drop)
     local heading = extra and panel.craftTitle or panel.who
     panel.craftTitle:SetShown(extra ~= nil)
     if extra then panel.craftTitle:SetText(L.CRAFT_NAME:format(extra.instance, extra.skill or 0)) end
     panel.track:ClearAllPoints()
     panel.track:SetPoint("RIGHT", heading, "RIGHT", 0, 0)
+    local recipe = craft and Panel.RecipeText(craft.spellID, craft.item)
+    if craft and ns.Tiers.IsCraft(craft.item) and entry.slot then
+        local key = entry.slot.key
+        local unlock = key == "LEGS" and L.TIERS_LEGS or L.TIERS_SPECIALTY:format(L["SLOT_" .. key])
+        recipe = recipe and (recipe .. "\n" .. unlock) or unlock
+    end
+    local anchor = extra and heading or panel.location
+    panel.recipe:ClearAllPoints()
+    panel.recipe:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
+    panel.recipe:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -6)
+    panel.recipe:SetText(recipe or "")
+    panel.recipe:SetShown(recipe ~= nil)
+    local start = extra and recipe and panel.recipe or heading
     panel.mats:ClearAllPoints()
-    panel.mats:SetPoint("TOPLEFT", heading, "BOTTOMLEFT", 0, -8)
-    panel.mats:SetPoint("TOPRIGHT", heading, "BOTTOMRIGHT", 0, -8)
+    panel.mats:SetPoint("TOPLEFT", start, "BOTTOMLEFT", 0, -12)
+    panel.mats:SetPoint("TOPRIGHT", start, "BOTTOMRIGHT", 0, -12)
     panel.mats:SetShown(craft and true or false)
-    if craft then Panel.ShowMats(craft) end
-    panel.recipe:SetText(drop.craft and Panel.RecipeText(drop.spellID, drop.item) or "")
-    panel.recipe:SetShown(drop.craft == true)
+    panel.mats.drop = craft
+    if craft then Panel.ShowMats(rows, missing, pending) end
     panel.spellID = craft and craft.spellID
     panel.track:SetShown(Panel.CanTrack(panel.spellID))
     ns.Window.UI.paintChip(panel.track)
@@ -371,7 +390,6 @@ function Panel.Restyle()
     if not panel then return end
     local UI = ns.Window.UI
     ns.ThemeArt.StyleWindow(panel, panel.bar)
-    panel.map.none:SetText(L.NO_MAP)
     panel.title:ClearAllPoints()
     panel.title:SetPoint("LEFT", panel.bar, "LEFT", ns.ThemeArt.TextStart(TITLE_H) or PAD, 0)
     panel.title:SetPoint("RIGHT", panel.bar, "RIGHT", -TITLE_H, 0)
@@ -383,14 +401,17 @@ function Panel.Restyle()
     panel.map.ring:SetVertexColor(a[1], a[2], a[3], 0.55)
 end
 
-local MATS_ROW, MATS_EACH, MATS_SUM = 16, 76, 0   -- row height; right edges of the price columns
+local MATS_ROW, MATS_EACH, MATS_SUM = 30, 76, 0   -- row height; right edges of the price columns
 
 local function matsRow(mats, i)
     local UI = ns.Window.UI
     local row = mats.rows[i]
     if row then return row end
     row = { name = UI.Text(mats, 11, "text"), each = UI.Text(mats, 11, "muted"), sum = UI.Text(mats, 11, "text") }
+    row.stock = UI.Text(mats, 10, "muted")
     local y = -(16 + (i - 1) * MATS_ROW)
+    row.stock:SetPoint("TOPLEFT", mats, "TOPLEFT", 0, y - 13)
+    row.stock:SetPoint("TOPRIGHT", mats, "TOPRIGHT", -MATS_EACH, y - 13)
     row.name:SetPoint("TOPLEFT", mats, "TOPLEFT", 0, y)
     row.name:SetPoint("TOPRIGHT", mats, "TOPRIGHT", -(MATS_EACH + 56), y)
     row.each:SetPoint("TOPRIGHT", mats, "TOPRIGHT", -MATS_EACH, y)
@@ -420,57 +441,72 @@ local function matsRow(mats, i)
 end
 
 -- The reagents table of a craft, its sum and what to do about missing or old prices.
-function Panel.ShowMats(drop)
+function Panel.ShowMats(rows, missing, pending)
     local mats, P = panel.mats, ns.Prices
     mats.headName:SetPoint("TOPLEFT", mats, "TOPLEFT", 0, 0)
     mats.headEach:SetPoint("TOPRIGHT", mats, "TOPRIGHT", -MATS_EACH, 0)
     mats.headSum:SetPoint("TOPRIGHT", mats, "TOPRIGHT", -MATS_SUM, 0)
     mats.headEach:SetText(L.MATS_EACH)
     mats.headSum:SetText(L.MATS_LINE)
-    local reagents, counts = ns.Source.Reagents(drop)
-    for i, id in ipairs(reagents) do
+    mats.headName:SetText(L.MATS_HAVE)
+    for i, mat in ipairs(rows) do
+        local id = mat.id
         local row = matsRow(mats, i)
         local name = C_Item and C_Item.GetItemInfo and C_Item.GetItemInfo(id)
         if not name and C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
-        local n, price = counts[i] or 1, P.Get(id)
+        local n, price = mat.need, P.Get(id)
         row.name:SetText(("%d× %s"):format(n, name or ("#" .. id)))
         row.hit.id = id
         row.each:SetText(price and P.Money(price) or "–")
-        row.sum:SetText(price and P.Money(price * n) or "–")
+        row.sum:SetText(mat.left == 0 and "–" or price and P.Money(price * mat.left) or "–")
+        local status = mat.left == 0 and L.MATS_OK or mat.left == 1 and L.MATS_ONE or L.MATS_LEFT:format(mat.left)
+        row.stock:SetText(("%d / %d  ·  %s"):format(mat.have, n, status))
         for _, fs in pairs(row) do fs:Show() end
     end
-    for i = #reagents + 1, #mats.rows do
+    for i = #rows + 1, #mats.rows do
         for _, fs in pairs(mats.rows[i]) do fs:Hide() end
     end
-    local y = -(16 + #reagents * MATS_ROW + 2)
+    local y = -(16 + #rows * MATS_ROW + 2)
     mats.rule:SetPoint("TOPLEFT", mats, "TOPLEFT", 0, y)
     mats.rule:SetPoint("TOPRIGHT", mats, "TOPRIGHT", 0, y)
-    local sum, all, at = P.Total(reagents, counts)
+    local ids, amounts = {}, {}
+    for i, mat in ipairs(missing) do ids[i], amounts[i] = mat.id, mat.left end
+    local sum, all, at = P.Total(ids, amounts)
     mats.totalLabel:SetPoint("TOPLEFT", mats, "TOPLEFT", 0, y - 6)
     mats.total:SetPoint("TOPRIGHT", mats, "TOPRIGHT", -MATS_SUM, y - 6)
-    mats.totalLabel:SetText(L.MATS_SUM)
-    mats.total:SetText(sum > 0 and P.Money(sum) or "–")
+    local ready = #missing == 0 and #rows > 0
+    mats.totalLabel:SetText(ready and L.MATS_READY or L.MATS_COST)
+    mats.total:SetText(ready and "" or sum > 0 and P.Money(sum) or "–")
+    mats.action = pending and L.MATS_ADD or L.MATS_LISTED
+    mats.add:Relabel()
+    mats.add:SetPoint("TOPLEFT", mats, "TOPLEFT", 0, y - 42)
+    mats.add:SetShown(#missing > 0)
+    mats.add:SetEnabled(pending)
+    ns.Window.UI.paintChip(mats.add)
+    ns.Window.UI.paintText(mats.add.text, pending and "accent" or "muted")
+    mats.add:SetAlpha(pending and 1 or 0.7)
     mats.age:SetPoint("TOPRIGHT", mats.total, "BOTTOMRIGHT", 0, -3)
     mats.age:SetText(at and L.MATS_AGE:format(P.Age(at)) or "")
     local hints = {}
-    if sum == 0 and #reagents > 0 then hints[#hints + 1] = L.MATS_NONE
+    if sum == 0 and #missing > 0 then hints[#hints + 1] = L.MATS_NONE
     elseif not all then hints[#hints + 1] = L.MATS_SOME end
     if at and time() - at >= 2 * 86400 then hints[#hints + 1] = L.MATS_OLD end
-    local above = nil
+    local above = mats.add
     for i, fs in ipairs(mats.hints) do
         fs:ClearAllPoints()
-        if above then
-            fs:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -8)
-            fs:SetPoint("TOPRIGHT", above, "BOTTOMRIGHT", 0, -8)
-        else
-            fs:SetPoint("TOPLEFT", mats, "TOPLEFT", 0, y - 44)
-            fs:SetPoint("TOPRIGHT", mats, "TOPRIGHT", 0, y - 44)
-        end
+        fs:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -8)
+        fs:SetPoint("TOPRIGHT", above, "BOTTOMRIGHT", 0, -8)
         fs:SetText(hints[i] or "")
         above = fs
     end
-    mats:SetHeight(-y + 44)
+    mats:SetHeight(-y + 72)
 end
+
+ns.Shopping.OnChange(function()
+    if panel and panel:IsShown() and panel.mats.drop then
+        Panel.ShowMats(ns.Shopping.Materials(panel.mats.drop))
+    end
+end)
 
 -- Shown again with what it shows (new prices).
 function Panel.Refresh()

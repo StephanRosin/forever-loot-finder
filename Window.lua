@@ -40,6 +40,7 @@ local loading, loadWhy -- the loot tables: being read, or why they could not be
 local state = { slot = nil, invSlot = nil, text = "", class = nil, offset = 0, open = nil }
 local entries, unknown = {}, 0
 local function tiers() return state.tab == "tiers" end
+local function searching() return not tiers() and state.text ~= "" end
 local function sortChoice() return tiers() and (state.tierSort or "POINTS") or S("sort") end
 local function chooseSort(key)
     if tiers() then state.tierSort = key else Settings.Set("sort", key) end
@@ -195,7 +196,7 @@ local function Chip(parent, label, get, set, opts)
     chip.label, chip.get, chip.set = label, get, set
     chip.dot = opts and (opts.dot or opts.segment or opts.menu)
     chip.segment, chip.menu = opts and opts.segment, opts and opts.menu
-    if chip.menu then
+    if chip.menu or (opts and opts.pick) then
         chip.arrow = chip:CreateTexture(nil, "ARTWORK")
         chip.arrow:SetAtlas("friendslist-categorybutton-arrow-down")
         chip.arrow:SetSize(10, 10)
@@ -205,7 +206,7 @@ local function Chip(parent, label, get, set, opts)
         self.text:SetText(type(self.label) == "function" and self.label() or self.label)
         self.text:SetWidth(0)
         self:SetWidth(math.max(48, math.floor((self.text:GetStringWidth() or 40) + (self.dot and 18 or 30)
-            + (self.menu and 14 or 0))))
+            + (self.arrow and 14 or 0))))
     end
     chip:Relabel()
     chip:SetScript("OnClick", function(self)
@@ -409,12 +410,23 @@ end
 -- ---------------------------------------------------------------------------
 -- Slots
 -- ---------------------------------------------------------------------------
+local function pauseFilters(paused)
+    for _, group in ipairs({ frame.sourceChips, frame.filterChips, frame.slots }) do
+        for _, b in ipairs(group) do
+            b:SetAlpha(paused and 0.4 or 1)
+            b:SetEnabled(not paused)
+            if b.picker then b.picker:SetEnabled(not paused) end
+        end
+    end
+    if paused then frame.pickMenu:Hide() end
+end
+
 local function paintSlots()
     local a = colour("accent")
     local own = ownClass()
     for _, b in ipairs(frame.slots) do
-        local on = state.slot == b.slot.key
-        local dim = state.slot ~= nil and not on
+        local on = not searching() and state.slot == b.slot.key
+        local dim = not searching() and state.slot ~= nil and not on
         -- The worn item's icon reads at a glance; the paper doll's grey outline only for an empty slot.
         local worn = own and GetInventoryItemTexture and GetInventoryItemTexture("player", b.slot.inv[1])
         b.icon:SetTexture(worn or Rules.SlotArt(b.slot))
@@ -428,7 +440,7 @@ local function paintSlots()
         b.mark:SetShown(on)
     end
     local slot = state.slot and Rules.SLOT[state.slot]
-    frame.slotName:SetText(slot and L["SLOT_" .. slot.key] or L.SLOT_ALL)
+    frame.slotName:SetText(searching() and L.GLOBAL_SEARCH or slot and L["SLOT_" .. slot.key] or L.SLOT_ALL)
 end
 
 local function buildSlots(y)
@@ -507,6 +519,16 @@ local function dropText(d)
     return where
 end
 
+local function selected(entry)
+    if state.open == entry.item.id and state.craft and entry.crafted then return entry.crafted end
+    return entry
+end
+
+local function openRow(id)
+    state.open, state.craft = id, false
+    Window.Draw(true)
+end
+
 local function newRow(parent)
     local row = CreateFrame("Button", nil, parent)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -526,7 +548,8 @@ local function newRow(parent)
     row.name = Text(row, 13, "text", false)
     row.name:SetPoint("TOPLEFT", row, "TOPLEFT", ICON + 18, -7)
     row.name:SetPoint("TOPRIGHT", row, "TOPRIGHT", -(COL.value + 100), -7)
-    row.where = Text(row, 11, "muted")
+    row.where = Text(row, 11, "text")
+    row.where:SetAlpha(0.85)
     row.where:SetPoint("TOPLEFT", row, "TOPLEFT", ICON + 18, -25)
     row.where:SetPoint("TOPRIGHT", row, "TOPRIGHT", -(COL.value + 100), -25)
     row.ilvl = Text(row, 18, "title")
@@ -547,16 +570,15 @@ local function newRow(parent)
     row.badges:SetJustifyH("RIGHT")
     row.details = {}
     for i = 1, 11 do
-        local d = Text(row, 11, "text")
-        d:SetPoint("TOPLEFT", row, "TOPLEFT", ICON + 18, -ROW_H - (i - 1) * DETAIL_LINE)
-        d:SetPoint("TOPRIGHT", row, "TOPRIGHT", -12, -ROW_H - (i - 1) * DETAIL_LINE)
-        row.details[i] = d
+        row.details[i] = Text(row, 11, "text")
     end
     row:SetScript("OnClick", function(self, button)
         local e = self.entry
         if not e then return end
         if button == "RightButton" then
-            ns.ShoppingUI.LootMenu(self, e.item.id)
+            local pair = self.base.crafted
+            local other = pair and (e == pair and self.base or pair)
+            ns.ShoppingUI.LootMenu(self, e.item.id, other and other.item.id)
             return
         end
         local link = e.item.link
@@ -565,8 +587,8 @@ local function newRow(parent)
             HandleModifiedItemClick(link)
             return
         end
-        state.open = state.open ~= e.item.id and e.item.id or nil
-        Window.Draw()
+        local id = self.base.item.id
+        openRow(state.open ~= id and id or nil)
     end)
     row:SetScript("OnEnter", function(self)
         local e = self.entry
@@ -574,13 +596,16 @@ local function newRow(parent)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetHyperlink(e.item.link or ("item:" .. e.item.id))
         -- What it gives or takes against the worn one, stat by stat.
-        if e.slot and e.item.loaded then
-            local worn = Filter.Against(e.slot, not tiers() and state.slot and state.invSlot or nil, next(roles()), currentClass(), e.item)
+        if e.slot and e.item.loaded and not searching() and ownClass() then
+            local worn = e.against
+            if e.delta == nil or tiers() then
+                worn = Filter.Against(e.slot, not tiers() and state.slot and state.invSlot or nil, next(roles()), currentClass(), e.item)
+            end
             GameTooltip:AddLine(" ")
             if not worn then
                 GameTooltip:AddLine(L.COMPARE_EMPTY, 1, 0.82, 0)
             else
-                GameTooltip:AddLine(L.COMPARE_WITH:format(worn.name or "?"), 1, 0.82, 0)
+                GameTooltip:AddLine(L.COMPARE_WITH:format((worn.bag and L.COMPARE_BAG or L.COMPARE_WORN):format(worn.name or "?")), 1, 0.82, 0)
                 local diff = Filter.Diff(e.item, worn)
                 for _, d in ipairs(diff) do
                     local up = d.delta > 0
@@ -625,19 +650,67 @@ local function deltaText(delta)
     return label
 end
 
-local function craftText(entry)
-    local craft = entry.crafted
-    local parts = { dropText(entry.craftSource) }
-    if craft.item.ilvl then parts[#parts + 1] = L.COL_ILVL .. " " .. craft.item.ilvl end
-    if craft.equipped then
+local function versionLabel(e, name)
+    local parts = { name }
+    if e.item.ilvl then parts[#parts + 1] = L.COL_ILVL .. " " .. e.item.ilvl end
+    if e.equipped then
         parts[#parts + 1] = L.TIERS_EQUIPPED
-    elseif craft.delta then
-        parts[#parts + 1] = deltaText(craft.delta) .. " " .. L.COL_POINTS
+    elseif e.delta or e.points then
+        local value = e.delta and deltaText(e.delta) or tostring(math.floor(e.points + 0.5))
+        parts[#parts + 1] = value .. " " .. L.COL_POINTS
     end
     return table.concat(parts, " · ")
 end
 
-local function details(entry)
+local function paintShoppingButton(row)
+    local listed = ns.Shopping.Has(row.entry.item.id)
+    row.shop.label = listed and L.SHOP_MARK or L.SHOP_ADD_THIS
+    row.shop:Relabel()
+    row.shop:SetEnabled(not listed)
+    paintChip(row.shop)
+    paintText(row.shop.text, listed and "muted" or "accent")
+end
+
+ns.Shopping.OnChange(function()
+    if not frame or not frame.list or not frame:IsShown() then return end
+    for _, row in ipairs(frame.list.rows) do
+        if row.entry and row.shop and row.shop:IsShown() then paintShoppingButton(row) end
+    end
+end)
+
+local function showVersions(row, base)
+    if not row.versions then
+        row.versions = {}
+        for i = 1, 2 do
+            local craft = i == 2
+            local chip = Chip(row, "", function() return (state.craft or false) == craft end, nil, { segment = true })
+            chip:SetScript("OnClick", function()
+                state.craft = craft
+                Window.Draw(true)
+            end)
+            row.versions[i] = chip
+        end
+    end
+    for i, b in ipairs(row.versions) do
+        b.label = i == 1 and versionLabel(base, L.RAID) or versionLabel(base.crafted, L.FILTER_CRAFTING)
+        b:Relabel()
+        b:Show()
+        paintChip(b)
+    end
+    flow(row.versions, row, ICON + 18, -ROW_H, -1)
+    if not row.shop then
+        row.shop = Chip(row, "", function() return false end, nil, { dot = true })
+        row.shop:SetPoint("TOPRIGHT", row, "TOPRIGHT", -12, -ROW_H)
+        row.shop:SetScript("OnClick", function()
+            local id = row.entry.item.id
+            if not ns.Shopping.Has(id) then ns.Shopping.Add(id) end
+        end)
+    end
+    row.shop:Show()
+    paintShoppingButton(row)
+end
+
+local function details(entry, paired)
     local lines = {}
     if entry.tier then lines[1] = entry.tier .. " · " .. entry.setName end
     if #entry.drops == 0 then lines[#lines + 1] = L.TIERS_UNKNOWN end
@@ -647,15 +720,10 @@ local function details(entry)
             break
         end
         local line = (d.quest or d.craft) and dropText(d) or ("%s  %s"):format(d.raid and L.RAID or L.DUNGEON, dropText(d))
-        if d == entry.craftSource then line = craftText(entry) end
-        lines[#lines + 1] = line .. (d.choice and ("  (" .. L.QUEST_CHOICE .. ")") or "")
+        if d ~= entry.craftSource or #entry.drops == 1 then
+            lines[#lines + 1] = line .. (d.choice and ("  (" .. L.QUEST_CHOICE .. ")") or "")
+        end
         if d.chest then lines[#lines + 1] = L.RAID_CHEST:format(d.chest) end
-    end
-    if entry.craftSource and entry.slot then
-        local recipe = ns.Panel.RecipeText(entry.craftSource.spellID, entry.craftSource.item)
-        if recipe then lines[#lines + 1] = recipe end
-        local key = entry.slot.key
-        lines[#lines + 1] = key == "LEGS" and L.TIERS_LEGS or L.TIERS_SPECIALTY:format(L["SLOT_" .. key])
     end
     local item = entry.item
     for i, e in ipairs(item.effects or {}) do
@@ -664,17 +732,20 @@ local function details(entry)
         lines[#lines + 1] = #text > 90 and (text:sub(1, 88) .. " …") or text
     end
     if item.loaded and item.reqLevel and item.reqLevel > 1 then lines[#lines + 1] = L.REQ_LEVEL:format(item.reqLevel) end
-    lines[#lines + 1] = L.CLICK_HINT
+    lines[#lines + 1] = L.CLICK_HINT .. (paired and (" · " .. L.SOURCE_HINT) or "")
     return lines
 end
 
 -- Another class is compared with nothing: the worn gear is the player's.
 local function wornShown()
-    return not tiers() and ownClass() and S("filterBetter") and state.slot ~= nil
+    return not tiers() and not searching() and ownClass() and S("filterBetter") and state.slot ~= nil
 end
 
-local function fillRow(row, entry, open)
-    row.entry = entry
+local CHOICE_H = CHIP_H + 6
+
+local function fillRow(row, base, lines)
+    local entry = selected(base)
+    row.base, row.entry = base, entry
     local item = entry.item
     local q = QUALITY[item.quality or 1] or QUALITY[1]
     row.icon:SetTexture(item.icon)
@@ -682,7 +753,8 @@ local function fillRow(row, entry, open)
     row.name:SetText(item.name or (Items.NoData(item) and L.ITEM_ID:format(item.id)) or L.LOADING)
     paintText(row.name, nil, item.loaded and q or colour("muted"))
     local d = entry.drops[1]
-    local more = #entry.drops > 1 and ("  (+%d)"):format(#entry.drops - 1) or ""
+    local extra = #entry.drops - (entry.crafted and 2 or 1)
+    local more = extra > 0 and ("  (+%d)"):format(extra) or ""
     if entry.tier then
         local origin = L.TIERS_UNKNOWN
         if d then
@@ -697,12 +769,21 @@ local function fillRow(row, entry, open)
     -- Bears live on armour: an item's bonus armour stands out.
     local bonus = item.bonusArmor and currentClass() == "DRUID" and entry.roles[1] and entry.roles[1].role == "TANK"
     local marks = {}
-    if entry.craftSource and entry.craftSource ~= d then marks[#marks + 1] = "+ " .. entry.craftSource.instance end
+    if base.crafted then
+        marks[1] = entry == base and L.RAID or L.FILTER_CRAFTING
+        local other = entry == base and base.crafted or base
+        local label = entry == base and L.FILTER_CRAFTING or L.RAID
+        if other.equipped then
+            marks[2] = label .. " (" .. L.TIERS_EQUIPPED .. ")"
+        else
+            marks[1] = marks[1] .. " / " .. label
+        end
+    end
     if bonus then marks[#marks + 1] = L.BONUS_ARMOR:format(item.bonusArmor) end
     if entry.hit then marks[#marks + 1] = L.HIT_MARK:format(entry.hit) end
     row.badges:SetText(table.concat(marks, " · "))
     row.value:SetPoint("RIGHT", row, "TOPRIGHT", -COL.value, -ROW_H / 2 + (#marks > 0 and 7 or 0))
-    paintText(row.badges, nil, UP_COLOR)
+    paintText(row.badges, nil, base.crafted and colour("text") or UP_COLOR)
     row.value:SetText(statText(entry))
     paintText(row.value, entry.unclear and "muted" or "text")
     if entry.verdict then
@@ -726,13 +807,24 @@ local function fillRow(row, entry, open)
     local card = ns.ThemeArt.CardColour()
     row.back:SetVertexColor(card[1], card[2], card[3], card[4])
     local a = colour("accent")
-    row.edge:SetVertexColor(a[1], a[2], a[3], open and 1 or 0)
-    local lines = open and details(entry) or {}
-    for i, fs in ipairs(row.details) do
-        fs:SetText(lines[i] or "")
-        fs:SetShown(lines[i] ~= nil)
+    row.edge:SetVertexColor(a[1], a[2], a[3], lines and 1 or 0)
+    local paired = lines and base.crafted
+    if paired then
+        showVersions(row, base)
+    elseif row.versions then
+        for _, b in ipairs(row.versions) do b:Hide() end
+        row.shop:Hide()
     end
-    return ROW_H + (open and (#lines * DETAIL_LINE + 6) or 0)
+    for i, fs in ipairs(row.details) do
+        local line = lines and lines[i]
+        if line then
+            local y = -ROW_H - (paired and CHOICE_H or 0) - (i - 1) * DETAIL_LINE
+            fs:SetPoint("TOPLEFT", row, "TOPLEFT", ICON + 18, y)
+            fs:SetPoint("TOPRIGHT", row, "TOPRIGHT", -12, y)
+            fs:SetText(line)
+        end
+        fs:SetShown(line ~= nil)
+    end
 end
 
 -- ---------------------------------------------------------------------------
@@ -767,6 +859,11 @@ local function buildList()
     list.empty:SetWordWrap(true)
     list.empty:SetWidth(WIDTH - 4 * PAD)
     list.empty:SetJustifyH("CENTER")
+    list.showAll = Chip(list, "", function() return false end, function()
+        state.tierUpgrades = false
+    end, { dot = true })
+    list.showAll:SetPoint("TOP", list.empty, "BOTTOM", 0, -12)
+    list.showAll:Hide()
     -- While the loot tables load: a ring with a turning spark, in the accent colour.
     list.spinner = CreateFrame("Frame", nil, list)
     list.spinner:SetSize(36, 36)
@@ -860,7 +957,8 @@ end
 local function paintTiers(totals)
     for i, labels in ipairs(frame.tiers.summaries) do
         local t = totals and totals[i]
-        labels.title:SetText(t and (ns.Tiers.labels[i] .. " · " .. t.name) or "")
+        local raid = i == 3 and (" (" .. L.RAID .. ")") or ""
+        labels.title:SetText(t and (ns.Tiers.labels[i] .. " · " .. t.name .. raid) or "")
         local delta = t and t.delta
         local value = delta and deltaText(delta) or "–"
         if delta and delta > 0 then value = "|cff55dd77" .. value .. "|r" end
@@ -944,7 +1042,7 @@ local function build()
     box:SetSize(170, CHIP_H)
     box:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -PAD, -(TITLE_H + 10))
     box:SetAutoFocus(false)
-    box:SetTextInsets(22, 6, 0, 0)
+    box:SetTextInsets(22, CHIP_H, 0, 0)
     box.back = fill(box, "BACKGROUND")
     box.back:SetAllPoints()
     box.back:SetVertexColor(0, 0, 0, 0.45)
@@ -958,9 +1056,16 @@ local function build()
     box.hint:SetText(L.SEARCH)
     texts[#texts + 1] = { fs = box, size = 12, kind = "text" }
     styleText(texts[#texts])
+    box.clear = closeButton(box, function()
+        box:SetText("")
+        box:ClearFocus()
+    end)
+    box.clear:SetSize(CHIP_H, CHIP_H)
+    box.clear:Hide()
     box:SetScript("OnTextChanged", function(self)
         state.text = self:GetText() or ""
         self.hint:SetShown(state.text == "")
+        self.clear:SetShown(state.text ~= "")
         Window.Update()
     end)
     box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
@@ -973,7 +1078,8 @@ local function build()
         local out = {}
         for _, f in ipairs(list) do
             local get, set = setting(f[1])
-            out[#out + 1] = Chip(controls, function() return L[f[2]] end, get, set)
+            out[#out + 1] = Chip(controls, function() return L[f[2]] end, get, set,
+                { pick = f[1] == "filterDungeons" or f[1] == "filterRaids" })
         end
         return out
     end
@@ -990,6 +1096,11 @@ local function build()
             for _ in pairs(picked(key)) do n = n + 1 end
             return n > 0 and L.PICK_COUNT:format(L[label], n) or L[label]
         end
+        chip.picker = CreateFrame("Button", nil, chip)
+        chip.picker:SetSize(CHIP_H, CHIP_H)
+        chip.picker:SetPoint("RIGHT")
+        chip.picker:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        chip.picker:SetScript("OnClick", function() openPicks(chip, key, raid, enable) end)
         chip:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         chip:SetScript("OnClick", function(self, button)
             if button == "RightButton" then return openPicks(self, key, raid, enable) end
@@ -1019,6 +1130,12 @@ local function build()
     frame.hitChip = frame.filterChips[#frame.filterChips]
     frame.altChip = frame.filterChips[4]
     frame.armorChip, frame.betterChip = frame.filterChips[2], frame.filterChips[3]
+    frame.betterChip:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText(L.FILTER_BETTER_TIP)
+        GameTooltip:Show()
+    end)
+    frame.betterChip:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     -- Row 3: the slots, their name under them.
     buildSlots(-(TITLE_H + 10 + 3 * (CHIP_H + 8)))
@@ -1155,7 +1272,18 @@ local function paintWorn()
 end
 
 -- The list's rows from the offset on, as many as fit.
-function Window.Draw()
+-- Only one row expands. Work back from the last row that must be
+-- visible to find the earliest first row that still fits.
+local function firstVisible(last, height, index, extra)
+    local space = height + ROW_GAP
+    for i = last, 1, -1 do
+        space = space - ROW_H - ROW_GAP - (i == index and extra or 0)
+        if space < 0 then return math.min(last, i + 1) end
+    end
+    return 1
+end
+
+function Window.Draw(reveal)
     if not frame then return end
     local list = frame.list
     local top = TOP_LIST + (wornShown() and (ROW_H + 8) or 0)
@@ -1163,6 +1291,24 @@ function Window.Draw()
     list:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -top)
     list:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -PAD, FOOTER_H)
     local height = HEIGHT - top - FOOTER_H
+    local opened, index, lines
+    if state.open then
+        for i, base in ipairs(entries) do
+            if base.item.id == state.open then
+                opened, index = selected(base), i
+                lines = details(opened, base.crafted)
+                break
+            end
+        end
+        if not opened then state.open, state.craft = nil, false end
+    end
+    local extra = lines and (#lines * DETAIL_LINE + 6 + (entries[index].crafted and CHOICE_H or 0)) or 0
+    local limit = firstVisible(#entries, height, index, extra) - 1
+    if reveal and index then
+        local first = firstVisible(index, height, index, extra)
+        state.offset = math.min(index - 1, math.max(first - 1, state.offset))
+    end
+    state.offset = math.max(0, math.min(limit, state.offset))
     local y, n = 0, 0
     for i = state.offset + 1, #entries do
         if y >= height then break end
@@ -1170,7 +1316,8 @@ function Window.Draw()
         local row = list.rows[n] or newRow(list)
         list.rows[n] = row
         local e = entries[i]
-        local h = fillRow(row, e, state.open == e.item.id)
+        fillRow(row, e, i == index and lines or nil)
+        local h = ROW_H + (i == index and extra or 0)
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -y)
         row:SetPoint("TOPRIGHT", list, "TOPRIGHT", -SCROLL_W, -y)
@@ -1179,20 +1326,16 @@ function Window.Draw()
         y = y + h + ROW_GAP
     end
     for i = n + 1, #list.rows do list.rows[i]:Hide(); list.rows[i].entry = nil end
-    local opened
-    for _, e in ipairs(entries) do if e.item.id == state.open and #e.drops > 0 then opened = e end end
-    ns.Panel.Show(frame, opened, function() state.open = nil; Window.Draw() end)
+    ns.Panel.Show(frame, opened and #opened.drops > 0 and opened or nil, function() openRow(nil) end)
     local a = colour("accent")
     list.thumb:SetVertexColor(a[1], a[2], a[3], 0.8)
-    if #entries > n and #entries > 0 then
-        local share = n / #entries
-        list.thumb:SetHeight(math.max(16, height * share))
+    list.thumb:SetShown(limit > 0)
+    if limit > 0 then
+        local total = #entries * (ROW_H + ROW_GAP) - ROW_GAP + extra
+        local size = math.max(16, height * height / total)
+        list.thumb:SetHeight(size)
         list.thumb:ClearAllPoints()
-        list.thumb:SetPoint("TOPRIGHT", list, "TOPRIGHT", 0, -(height - math.max(16, height * share))
-            * state.offset / math.max(1, #entries - n))
-        list.thumb:Show()
-    else
-        list.thumb:Hide()
+        list.thumb:SetPoint("TOPRIGHT", list, "TOPRIGHT", 0, -(height - size) * state.offset / limit)
     end
 end
 
@@ -1211,6 +1354,7 @@ function Window.Update()
     end
     if not tiers() then
         filterRow()
+        pauseFilters(searching())
         paintSlots()
     end
     paintWorn()
@@ -1226,17 +1370,18 @@ function Window.Update()
     frame.list.spinner.ring:SetVertexColor(a[1], a[2], a[3], 0.5)
     frame.list.spinner.spark:SetVertexColor(a[1], a[2], a[3], 1)
     frame.list.spinner:SetShown(loading)
+    frame.list.showAll:Hide()
     if ns.Source.Ready() then
-        local o
+        local o, totals
         if tiers() then
             o = { spec = Rules.SpecOf(currentClass()).id, tier = state.tier, upgrades = state.tierUpgrades, sort = sortChoice() }
         else
-            o = Filter.Options({ class = currentClass(), roles = roles(), slot = state.slot,
-                invSlot = state.invSlot, text = state.text, better = ownClass() and S("filterBetter") })
+            o = Filter.Options({ class = currentClass(), roles = roles(), text = state.text,
+                slot = not searching() and state.slot or nil, invSlot = not searching() and state.invSlot or nil,
+                better = not searching() and ownClass() and S("filterBetter") })
         end
         local runStart = ns.perf and debugprofilestop()
         if tiers() then
-            local totals
             entries, unknown, totals = ns.Tiers.List(o.tier, o.upgrades, o.sort)
             paintTiers(totals)
         else
@@ -1246,16 +1391,30 @@ function Window.Update()
         if ns.perf then ns.perf.run = debugprofilestop() - runStart end
         -- Other filters, another list: back to its top (items arriving keep the place).
         local sig = signature(o)
-        if sig ~= state.sig then state.sig, state.offset = sig, 0 end
-        frame.list.empty:SetText(#entries == 0 and L.NOTHING or "")
+        if sig ~= state.sig then
+            state.sig, state.offset, state.open, state.craft = sig, 0, nil, false
+        end
+        local empty = L.NOTHING
+        if #entries == 0 and tiers() and state.tierUpgrades then
+            local count = 0
+            for i, t in ipairs(totals) do
+                if not state.tier or state.tier == i then count = count + t.size end
+            end
+            local t = totals[state.tier]
+            empty = unknown > 0 and L.TIERS_PENDING or t and t.equipped == t.size
+                and L.TIERS_DONE:format(ns.Tiers.labels[state.tier]) or L.TIERS_NONE
+            frame.list.showAll.label = L.TIERS_SHOW:format(count)
+            frame.list.showAll:Relabel()
+            frame.list.showAll:Show()
+        end
+        frame.list.empty:SetText(#entries == 0 and empty or "")
     else
         entries, unknown = {}, 0
         if tiers() then paintTiers() end
         frame.list.empty:SetText(loading and L.LOADING_TABLES or L["SOURCE_" .. (loadWhy or "NONE")])
     end
-    state.offset = math.max(0, math.min(state.offset, #entries - 1))
     frame.count:SetText(L.HITS:format(#entries))
-    local sort = tiers() and sortChoice() or Filter.SortFor(sortChoice(), state.slot)
+    local sort = (tiers() or searching()) and sortChoice() or Filter.SortFor(sortChoice(), state.slot)
     frame.sort.text:SetText(L.SORT_BY:format(L["SORT_" .. sort])
         .. (sort ~= sortChoice() and ("  " .. L.SORT_POINTS_SLOT) or ""))
     for _, b in pairs(frame.heads) do
@@ -1338,8 +1497,7 @@ end
 -- Opens the i-th row's drops (the tests, the renderer's scenarios).
 function Window.OpenEntry(i)
     local e = entries[i or 1]
-    state.open = e and e.item.id or nil
-    Window.Draw()
+    openRow(e and e.item.id or nil)
 end
 
 -- The tests.

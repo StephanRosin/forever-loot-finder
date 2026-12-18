@@ -241,12 +241,12 @@ local function evaluate(item, o, slot)
         local halfPair = (slot.key == "MAINHAND" or slot.key == "OFFHAND") and item.equipLoc ~= "INVTYPE_2HWEAPON"
             and (wornOnly(o.worn(Rules.SLOT.MAINHAND))[1] or {}).equipLoc == "INVTYPE_2HWEAPON"
         for _, r in ipairs(entry.roles) do
-            local wp, wm, wornUnclear = weakest(r.role, wornList, o.class)
+            local wp, wm, wornUnclear, against = weakest(r.role, wornList, o.class)
             r.verdict = Filter.Verdict(r.points, r.main, wp, wm)
             if (wornUnclear or halfPair) and r.verdict then r.verdict = "ALT" end
             r.delta = r.points - wp
             if r.verdict and (not entry.verdict or RANK[r.verdict] > RANK[entry.verdict]) then
-                entry.verdict, entry.delta = r.verdict, r.delta
+                entry.verdict, entry.delta, entry.against = r.verdict, r.delta, against
             end
         end
     end
@@ -387,7 +387,7 @@ function Filter.Run(o)
         end
     end
     local sortStart = debugprofilestop and debugprofilestop() or 0
-    table.sort(list, Filter.Compare(Filter.SortFor(o.sort, o.slot)))
+    table.sort(list, Filter.Compare(global and o.sort or Filter.SortFor(o.sort, o.slot)))
     Filter.perf = { sort = (debugprofilestop and debugprofilestop() or 0) - sortStart, items = #ns.Source.Drops() }
     return list, unknown
 end
