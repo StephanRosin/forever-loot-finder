@@ -12,6 +12,17 @@ widget.__index = function(t, k)
     return f
 end
 
+-- WoW rejects even a temporary cycle at the instant SetPoint is called.
+local function dependsOn(region, target, seen)
+    if region == target then return true end
+    if type(region) ~= "table" or seen[region] then return false end
+    seen[region] = true
+    for _, point in pairs(region._points or {}) do
+        if dependsOn(point[1], target, seen) then return true end
+    end
+    return false
+end
+
 local function newWidget(name, kind)
     local w = setmetatable({ _name = name, _kind = kind, _scripts = {}, _events = {},
                              _w = 0, _h = 0, _shown = true, _attr = {} }, widget)
@@ -85,6 +96,7 @@ local function newWidget(name, kind)
     function w:UnregisterEvent(e) self._events[e] = nil end
     function w:SetPoint(p, rel, p2, x, y)
         if type(rel) == "number" then x, y, rel, p2 = rel, p2, nil, nil end
+        assert(not dependsOn(rel, self, {}), "Cannot anchor to a region dependent on it")
         self._points = self._points or {}
         self._points[p] = { rel, p2, x, y }
         M.placed[self] = { p, rel, p2, x, y }

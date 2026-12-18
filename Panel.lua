@@ -272,7 +272,10 @@ function Panel.Show(parent, entry, onClose)
     panel.location:SetText(place and place.location or drop.world and L.WORLD_WHERE or drop.rep and L.REP_WHERE or drop.quest and not drop.raid and L.QUEST or (drop.raid and L.RAID or L.DUNGEON))
     showMap(place)
     local model = panel.model
+    -- The raid recipe hangs below the boss. In crafting the heading hangs
+    -- below the recipe (via the art, if present). Detach both before switching.
     panel.who:ClearAllPoints()
+    panel.recipe:ClearAllPoints()
     local extra = not drop.craft and entry.craftSource or nil
     local craft = extra or (drop.craft and drop)
     local rows, missing, pending
@@ -301,7 +304,6 @@ function Panel.Show(parent, entry, onClose)
         recipe = recipe and (recipe .. "\n" .. unlock) or unlock
     end
     local anchor = extra and heading or panel.location
-    panel.recipe:ClearAllPoints()
     panel.recipe:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
     panel.recipe:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -6)
     panel.recipe:SetText(recipe or "")

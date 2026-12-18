@@ -2088,7 +2088,7 @@ do
     local raidID, craftID = 280921, 273923
     local original = Source.ByItem
     local boss = { item = raidID, boss = "Tracker Stillwind", instance = "Mount Hyjal", raid = true }
-    local craft = { item = craftID, craft = true, instance = "Tailoring", skill = 300, spellID = 1292960,
+    local craft = { item = craftID, craft = true, instance = "Tailoring", prof = "Tailoring", skill = 300, spellID = 1292960,
         reagents = { 274030, 14342, 14048, 14341 }, counts = { 3, 2, 16, 8 } }
     M.items[craftID] = item("Treads of Conviction", 4, 60, 60, "INVTYPE_FEET", 4, 1, { [DMG] = 13 })
     Source.ByItem = function(id)
@@ -2127,6 +2127,8 @@ do
         Source.Drops, boots.item.name = drops, raidName
         check("tier sources show both buttons", #row.versions, 2)
         click(row.versions[2])
+        check("craft heading follows art", select(2, panel.who:GetPoint("TOPLEFT")), panel.art)
+        check("craft recipe is above art", select(2, panel.recipe:GetPoint("TOPLEFT")), panel.location)
         check("craft controls item link", row.entry.item.id, craftID)
         check("craft controls points", row.points:GetText(), "+13.0")
         check("craft controls level", row.ilvl:GetText(), "60")
@@ -2143,6 +2145,11 @@ do
         ns.Shopping.Remove(craftID)
         click(row.versions[1])
         check("back to raid restores boss", panel.who:GetText(), boss.boss)
+        check("raid recipe below boss", select(2, panel.recipe:GetPoint("TOPLEFT")), panel.craftTitle)
+        craft.prof = nil
+        click(row.versions[2])
+        check("without art the heading follows the recipe", select(2, panel.who:GetPoint("TOPLEFT")), panel.recipe)
+        click(row.versions[1])
         click(row.shop)
         check("direct add targets the raid", ns.Shopping.Has(raidID) and not ns.Shopping.Has(craftID), true)
         ns.Shopping.Remove(raidID)
