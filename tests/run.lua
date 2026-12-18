@@ -1030,24 +1030,28 @@ do
             if class == M.state.class then ns.CharDB().spec = spec.id else Rules.Choose(class, spec.id) end
             ns.Layouts.Refresh(f, {}, false, class)
             local file = f.side.art._texture
-            local shadow = class == "PRIEST" and spec.id == "SHADOW"
-            local path = "Media/Layouts/" .. (shadow and "Loops/" or "Portraits/") .. class .. "_" .. spec.id .. ".png"
-            local tick = f.side:GetScript("OnUpdate")
-            check("only Shadow animates " .. class .. spec.id, tick ~= nil, shadow)
-            if shadow then
-                local side = f.side
-                local first = table.concat(side.art._texCoord, ",")
-                tick(side, 1)
-                check("15 frames per second", side.loopFrame, 15)
-                check("motion changes the texture crop", table.concat(side.art._texCoord, ",") ~= first, true)
-                ns.Layouts.Refresh(f, {}, true, class)
-                check("loot refresh preserves loop position", side.loopFrame, 15)
-                tick(side, 3)
-                check("seam returns to first crop", table.concat(side.art._texCoord, ","), first)
-            end
+            local path = "Media/Layouts/Loops/" .. class .. "_" .. spec.id .. ".png"
+            local side = f.side
+            local tick = side:GetScript("OnUpdate")
+            check("animated portrait " .. class .. spec.id, tick ~= nil, true)
+            check("new portrait starts at frame zero", side.loopFrame, 0)
+            local first = table.concat(side.art._texCoord, ",")
+            tick(side, 1)
+            check("15 frames per second", side.loopFrame, 15)
+            check("motion changes the texture crop", table.concat(side.art._texCoord, ",") ~= first, true)
+            ns.Layouts.Refresh(f, {}, true, class)
+            check("loot refresh preserves loop position", side.loopFrame, 15)
+            tick(side, 3)
+            check("seam returns to first crop", table.concat(side.art._texCoord, ","), first)
+            tick(side, 3.99)
+            check("last frame reachable", side.loopFrame, 59)
+            local u, r, v, b = unpack(side.art._texCoord)
+            check("last frame stays on sheet", u > .89 and r < 1 and v > .74 and b < .9, true)
             check("unique portrait " .. class .. spec.id, file == ("Interface\\AddOns\\ForeverLootFinder\\" .. path:gsub("/", "\\")) and not art[file], true)
             local image = assert(io.open(ROOT .. "/" .. path, "rb"))
             check("PNG portrait", image:read(8), "\137PNG\r\n\26\n")
+            image:seek("set", 16)
+            check("2048 by 2048 sheet", image:read(8), "\0\0\8\0\0\0\8\0")
             image:close()
             art[file] = true
             check("portrait label " .. class .. spec.id, f.side.spec:GetText(), ns.L[Rules.SpecLabelKey(class, spec)])

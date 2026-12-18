@@ -8,48 +8,44 @@ local SIDE, HEIGHT, METER = 370, 724, 39
 local ART = "Interface\\AddOns\\" .. ADDON .. "\\Media\\Layouts\\"
 local white, dim, green, red = { .95, .95, .99 }, { .75, .77, .82 }, { .43, .96, .71 }, { 1, .56, .48 }
 
--- The Shadow test loop has 60 frames on one 2048 px sheet. Each 200 x 300
--- frame has a two-pixel gutter to prevent sampling the adjacent portrait.
+-- One sheet per spec, with two pixels of padding around each frame.
+local SHEET, COLUMNS, TILE_W, TILE_H, PAD = 2048, 10, 200, 300, 2
+local FRAMES, FPS = 60, 15
+
 local function advancePortrait(side, elapsed)
-    side.loopTime = (side.loopTime + elapsed) % 4
-    local frame = math.floor(side.loopTime * 15)
+    if not side.portrait then return end
+    side.loopTime = (side.loopTime + elapsed) % (FRAMES / FPS)
+    local frame = math.floor(side.loopTime * FPS)
     if frame == side.loopFrame then return end
     side.loopFrame = frame
-    local x = 2 + (frame % 10) * 204
-    local y = 2 + math.floor(frame / 10) * 304
-    local art = side.art
-    local aspect = art:GetWidth() / art:GetHeight()
-    local dx = math.max(0, (200 - 300 * aspect) / 2)
-    local dy = math.max(0, (300 - 200 / aspect) / 2)
-    art:SetTexCoord((x + dx) / 2048, (x + 200 - dx) / 2048, (y + dy) / 2048, (y + 300 - dy) / 2048)
+    local x = PAD + (frame % COLUMNS) * (TILE_W + 2 * PAD)
+    local y = PAD + math.floor(frame / COLUMNS) * (TILE_H + 2 * PAD)
+    local dx, dy = side.cropX, side.cropY
+    side.art:SetTexCoord((x + dx) / SHEET, (x + TILE_W - dx) / SHEET,
+        (y + dy) / SHEET, (y + TILE_H - dy) / SHEET)
 end
 
--- Each portrait occupies the upper 256 x 384 pixels of a 256 x 512 texture.
--- Preserve the face proportions when longer spec names need a second row.
 local function showPortrait(f, class)
     local spec = ns.Rules.SpecOf(class)
     local side = f.side
-    local art = side.art
-    local animated = class == "PRIEST" and spec.id == "SHADOW"
-    local file = ART .. (animated and "Loops\\" or "Portraits\\") .. class .. "_" .. spec.id .. ".png"
+    local file = ART .. "Loops\\" .. class .. "_" .. spec.id .. ".png"
     if side.portrait ~= file then
         side.portrait = file
-        art:SetTexture(file)
-        side.loopTime = 0
-        side:SetScript("OnUpdate", animated and advancePortrait or nil)
+        side.art:SetTexture(file)
+        side.loopTime, side.loopFrame = 0, nil
     end
-    if animated then
-        -- Reapply the crop after layout changes without restarting the loop.
+    -- Long spec names can move the portrait down. Reframe without
+    -- restarting the animation when the controls wrap or the tab changes.
+    local aspect = side.art:GetWidth() / side.art:GetHeight()
+    if side.aspect ~= aspect then
+        side.aspect = aspect
+        side.cropX = math.max(0, (TILE_W - TILE_H * aspect) / 2)
+        side.cropY = math.max(0, (TILE_H - TILE_W / aspect) / 2)
         side.loopFrame = nil
-        advancePortrait(side, 0)
-    else
-        local aspect = art:GetWidth() / art:GetHeight()
-        local dx = math.max(0, (1 - 1.5 * aspect) / 2)
-        local dy = math.max(0, (.75 - .5 / aspect) / 2)
-        art:SetTexCoord(dx, 1 - dx, dy, .75 - dy)
     end
-    f.side.spec:SetText(L[ns.Rules.SpecLabelKey(class, spec)])
-    f.side.spec:SetTextColor(unpack(f.style.accent))
+    advancePortrait(side, 0)
+    side.spec:SetText(L[ns.Rules.SpecLabelKey(class, spec)])
+    side.spec:SetTextColor(unpack(f.style.accent))
 end
 
 local function sidebarStyle()
@@ -208,6 +204,7 @@ function Layouts.Build(f, state, openRow, deltaText)
     side.art = side:CreateTexture(nil, "ARTWORK")
     side.art:SetPoint("TOPLEFT")
     side.art:SetWidth(SIDE)
+    side:SetScript("OnUpdate", advancePortrait)
     side.shade = ns.Window.UI.fill(side, "ARTWORK", 1)
     side.shade:SetPoint("BOTTOMLEFT", side.art, "BOTTOMLEFT")
     side.shade:SetPoint("BOTTOMRIGHT", side.art, "BOTTOMRIGHT")

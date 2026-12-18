@@ -23,7 +23,8 @@ English and German.
 
 ## Slot overview
 
-Choose your class and spec above the portrait. Each of the 31 specs has its own artwork.
+Choose your class and spec above the portrait. Each of the 31 specs has a four-second animated portrait.
+Only the selected portrait plays while the sidebar is visible.
 The bars around the portrait show the biggest point gain for each of the 15 equipment slots.
 Click a slot or its bar to filter the list. Click **All slots** to clear that selection.
 
@@ -35,7 +36,7 @@ Hover over an item to compare its stats below the portrait. Click to keep the co
 and open the full details to the right of the list. The window stays the same width.
 **Dungeon upgrades** beside the search box opens a separate window for dungeon and raid upgrades.
 
-Restart WoW after updating to 1.30.0 so the game can load the new portraits.
+Restart WoW after installing the animated portraits so the game can load the new texture files.
 
 ## Tier sets
 
@@ -90,5 +91,6 @@ The filter checks effect text for items without plain stats and waits for the cl
     ./install "<WoW>/_forever_/Interface/AddOns"
     tools/package                # dist/ForeverLootFinder-<version>.zip
     blender -b --factory-startup -P art/<profession>.py -- <dir>   # 40 frames, 512x384 (Cycles)
+    python3 art/pack_portrait.py <clip.mp4> Media/Layouts/Loops/<CLASS>_<SPEC>.png  # FFmpeg and NumPy
     python3 art/pack.py <dir> <profession> Media/Professions       # two 2048 sheets
     tools/release release "<changelog>"    # bump ## Version first; needs ## X-Curse-Project-ID in the TOC
