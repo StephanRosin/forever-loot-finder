@@ -3,11 +3,16 @@
 A gear finder for WoW: Forever. Pick a class, one of its specs and an equipment slot, and the list shows every
 dungeon and raid drop, world drop, dungeon quest reward (blue and better) and crafted item that suits them, sorted by
 points for the spec (trinkets' Use effects counted at 75%; the weights can be changed per class and spec
-under Options → Advanced), with where to get it. "Better than my gear" compares each item with the gear you wear and carry for that slot. The verdict is **Upgrade**
-(more for the role, no less of its main stat) or **Alternative** (about as good, or a judgement call such as less
-healing but more spirit). A search button on every slot of the character window opens the list for that slot.
+under Options → Advanced), with where to get it.
 
-Clicking a row opens a panel beside the list: the zone's map with the dungeon's entrance marked and the boss as a
+Choose one loot filter for your character. **All** shows every matching item. **Upgrades only**
+compares against equipped gear and wearable items in your bags, keeping improvements that preserve
+your main stat. **With alternatives** also includes close calls such as more points at the cost of
+some spell damage. A search button on every slot of the character window opens the comparison for that slot.
+
+Click a row to open its details on the right. Rows stay the same height while you browse.
+Scroll the panel to see additional sources and item effects. Depending on the source, it shows
+the zone's map with the dungeon's entrance marked and the boss as a
 3D model, or the quest and its giver, or the profession, skill and reagents under an animated
 scene of the profession, with the reagents' auction house prices (Auctionator's, or the addon's own Scan button
 on the auction house). Hovering a row shows what it gives or
@@ -23,6 +28,7 @@ All views share the search, filters, sorting, item details, tier sets and shoppi
 
 - **Original** keeps the compact window and is the default.
 - **Shadow** places the class and spec selectors above the portrait and 15 equipment slots around it.
+  Each of the 31 specs has its own portrait.
   Click a slot or its bar to filter the list. Opening an item keeps the
   bars and comparison visible and puts its source inside the window. Colours follow your theme.
 - **Loot Atlas** lets you isolate a source on the map. Click the same marker again for all source types.
@@ -33,8 +39,9 @@ Shadow and Prism show the highest positive point gain per slot. An asterisk mark
 such as an item that loses spell damage but gains enough hit to score higher. **Upgrades only**
 excludes alternatives. Selecting a slot or opening an item keeps every bar visible. During a global
 search or when viewing another class, the bars show absolute scores. Both layouts keep a fixed width.
-In the three wider layouts, hover to preview an item and click to keep its details open. The source
-can temporarily cover the preview in Prism, in Shadow's tier sets and in Loot Atlas on narrow screens.
+In the three wider layouts, hover to preview an item and click to keep its details open. In Prism,
+the details take the place of the preview. **Dungeon upgrades** near the loot filters opens a separate
+window for dungeon and raid upgrades.
 
 ## Tier sets
 

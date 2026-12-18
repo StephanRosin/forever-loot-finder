@@ -24,8 +24,7 @@ local Lib = LibForeverThemes
 local WIDTH, HEIGHT, TITLE_H, PAD = 780, 640, 32, 12
 local CHIP_H, CHIP_GAP, SLOT_SIZE = 22, 6, 32
 local LABEL_W = 62   -- the row names (Class:, Sources:, Filters:) left of the chips
-local NARROW_H = 62
-local ROW_H, ROW_GAP, DETAIL_LINE, ICON = 44, 4, 16, 34
+local ROW_H, ROW_GAP, ICON = 44, 4, 34
 -- Right edges of the row's columns (item level, points, verdict, main value), from the row's
 -- right; the headers above use the same. Rows end SCROLL_W short of the list (the scroll thumb).
 local COL = { ilvl = 12, points = 62, verdict = 118, value = 210 }
@@ -264,12 +263,12 @@ end
 
 local function filterRow()
     local own = currentClass() == select(2, UnitClass("player"))
-    frame.betterChip:SetShown(own)
-    frame.altChip:SetShown(own and S("filterBetter"))
+    for _, chip in ipairs(frame.modes) do chip:SetShown(own) end
     -- Cloth wearers have one armour type: "best armour only" would change nothing.
     frame.armorChip:SetShown(Rules.HasArmorChoice(currentClass()))
     frame.hitChip:SetShown(roles().TANK == true)
-    flow(frame.filterChips, frame.body, PAD + LABEL_W, rowY(3))
+    local x = flow(frame.filterChips, frame.body, PAD + LABEL_W, rowY(3))
+    flow(frame.modes, frame.body, x + 6, rowY(3), -1)
 end
 
 -- The pick menu of the Dungeons / Raids chip (right-click): its instances, several at once;
@@ -414,7 +413,7 @@ end
 -- Slots
 -- ---------------------------------------------------------------------------
 local function pauseFilters(paused)
-    for _, group in ipairs({ frame.sourceChips, frame.filterChips, frame.slots }) do
+    for _, group in ipairs({ frame.sourceChips, frame.filterChips, frame.modes, frame.slots }) do
         for _, b in ipairs(group) do
             b:SetAlpha(paused and 0.4 or 1)
             b:SetEnabled(not paused)
@@ -558,10 +557,6 @@ local function newRow(parent)
     -- Marks (bonus armor, hit) right under the value, which moves up for them.
     row.badges = Text(row, 11, "text", false)
     row.badges:SetJustifyH("RIGHT")
-    row.details = {}
-    for i = 1, 11 do
-        row.details[i] = Text(row, 11, "text")
-    end
     row:SetScript("OnClick", function(self, button)
         local e = self.entry
         if not e then return end
@@ -642,89 +637,31 @@ local function deltaText(delta)
     return label
 end
 
-local function paintShoppingButton(row)
-    local listed = ns.Shopping.Has(row.entry.item.id)
-    row.shop.label = listed and L.SHOP_MARK or L.SHOP_ADD_THIS
-    row.shop:Relabel()
-    row.shop:SetEnabled(not listed)
-    paintChip(row.shop)
-    paintText(row.shop.text, listed and "muted" or "accent")
-    if frame.paper then row.shop.fill:SetVertexColor(.06, .15, .16, 1) end
-end
-
 ns.Shopping.OnChange(function()
-    if not frame or not frame.list or not frame:IsShown() then return end
-    Layouts.RefreshShopping(frame)
-    for _, row in ipairs(frame.list.rows) do
-        if row.entry and row.shop and row.shop:IsShown() then paintShoppingButton(row) end
-    end
+    if frame and frame:IsShown() then Layouts.RefreshShopping(frame) end
 end)
-
-local function showShoppingButton(row)
-    if not row.shop then
-        row.shop = Chip(row, "", function() return false end, nil, { dot = true })
-        row.shop:SetScript("OnClick", function()
-            local id = row.entry.item.id
-            if not ns.Shopping.Has(id) then ns.Shopping.Add(id) end
-        end)
-    end
-    row.shop:SetPoint("TOPRIGHT", row, "TOPRIGHT", -12, -row.baseHeight)
-    row.shop:Show()
-    paintShoppingButton(row)
-end
-
-local function details(entry)
-    local lines = {}
-    if entry.tier then lines[1] = entry.tier .. " · " .. entry.setName end
-    if #entry.drops == 0 then lines[#lines + 1] = L.TIERS_UNKNOWN end
-    for i, d in ipairs(entry.drops) do
-        if i > 4 then
-            lines[#lines + 1] = L.MORE_DROPS:format(#entry.drops - 4)
-            break
-        end
-        local line = (d.quest or d.craft) and dropText(d) or ("%s  %s"):format(d.raid and L.RAID or L.DUNGEON, dropText(d))
-        lines[#lines + 1] = line .. (d.choice and ("  (" .. L.QUEST_CHOICE .. ")") or "")
-        if d.chest then lines[#lines + 1] = L.RAID_CHEST:format(d.chest) end
-    end
-    local item = entry.item
-    for i, e in ipairs(item.effects or {}) do
-        if i > 2 then break end
-        local text = L["EFFECT_" .. e.kind] .. ": " .. e.text
-        lines[#lines + 1] = #text > 90 and (text:sub(1, 88) .. " …") or text
-    end
-    if item.loaded and item.reqLevel and item.reqLevel > 1 then lines[#lines + 1] = L.REQ_LEVEL:format(item.reqLevel) end
-    lines[#lines + 1] = L.CLICK_HINT
-    return lines
-end
 
 -- Another class is compared with nothing: the worn gear is the player's.
 local function wornShown()
     return not tiers() and not searching() and ownClass() and S("filterBetter") and state.slot ~= nil
 end
 
--- In the three-column view the stat, marks and verdict share a third line.
-local function arrangeRow(row, height)
-    if row.baseHeight == height then return end
-    row.baseHeight = height
-    local narrow = height == NARROW_H
-    local inset = COL.value + 100
-    row.name:SetPoint("TOPRIGHT", row, "TOPRIGHT", narrow and -108 or -inset, -7)
-    row.where:SetPoint("TOPRIGHT", row, "TOPRIGHT", narrow and -12 or -inset, -25)
-    row.verdict:SetPoint("RIGHT", row, "TOPRIGHT", narrow and -12 or -COL.verdict, narrow and -49 or -ROW_H / 2)
-    row.value:ClearAllPoints()
+-- The same two lines per item, even while the source panel is open.
+local function arrangeRow(row, narrow)
+    if row.narrow == narrow then return end
+    row.narrow = narrow
+    row.name:SetPoint("TOPRIGHT", row, "TOPRIGHT", narrow and -117 or -COL.value - 100, -7)
+    row.verdict:SetPoint("RIGHT", row, "TOPRIGHT", narrow and -12 or -COL.verdict, narrow and -31 or -ROW_H / 2)
     row.badges:ClearAllPoints()
-    row.value:SetJustifyH(narrow and "LEFT" or "RIGHT")
-    if narrow then
-        row.value:SetPoint("LEFT", row, "TOPLEFT", ICON + 18, -49)
-    else
+    if not narrow then
+        row.where:SetPoint("TOPRIGHT", row, "TOPRIGHT", -COL.value - 100, -25)
         row.badges:SetPoint("TOPRIGHT", row.value, "BOTTOMRIGHT", 0, -1)
     end
-    for _, fs in ipairs({row.ilvl, row.points}) do
-        fs:SetPoint("RIGHT", row, "TOPRIGHT", fs == row.ilvl and -COL.ilvl or -COL.points, narrow and -13 or -ROW_H / 2)
-    end
+    row.ilvl:SetPoint("RIGHT", row, "TOPRIGHT", -COL.ilvl, narrow and -13 or -ROW_H / 2)
+    row.points:SetPoint("RIGHT", row, "TOPRIGHT", -COL.points, narrow and -13 or -ROW_H / 2)
 end
 
-local function fillRow(row, entry, lines)
+local function fillRow(row, entry, selected)
     row.entry = entry
     local item = entry.item
     local q = QUALITY[item.quality or 1] or QUALITY[1]
@@ -752,14 +689,6 @@ local function fillRow(row, entry, lines)
     if bonus then marks[#marks + 1] = L.BONUS_ARMOR:format(item.bonusArmor) end
     if entry.hit then marks[#marks + 1] = L.HIT_MARK:format(entry.hit) end
     row.badges:SetText(table.concat(marks, " · "))
-    if frame.narrow then
-        local inset = entry.verdict and 104 or 12
-        row.badges:SetPoint("RIGHT", row, "TOPRIGHT", -inset, -49)
-        local right = inset + (#marks > 0 and row.badges:GetStringWidth() + 6 or 0)
-        row.value:SetPoint("RIGHT", row, "TOPRIGHT", -right, -49)
-    else
-        row.value:SetPoint("RIGHT", row, "TOPRIGHT", -COL.value, -ROW_H / 2 + (#marks > 0 and 7 or 0))
-    end
     paintText(row.badges, nil, UP_COLOR)
     row.value:SetText(statText(entry))
     paintText(row.value, entry.unclear and "muted" or "text")
@@ -770,6 +699,21 @@ local function fillRow(row, entry, lines)
     else
         row.verdict:SetText(entry.equipped and L.TIERS_EQUIPPED or entry.delta and L.TIERS_WEAKER or "")
         paintText(row.verdict, "muted")
+    end
+    if frame.narrow then
+        local x = 12
+        if row.verdict:GetText() ~= "" then x = x + row.verdict:GetStringWidth() + 10 end
+        row.badges:SetPoint("RIGHT", row, "TOPRIGHT", -x, -31)
+        if #marks > 0 then x = x + row.badges:GetStringWidth() + 10 end
+        row.value:SetPoint("RIGHT", row, "TOPRIGHT", -x, -31)
+        local available = WIDTH - 2 * PAD - SCROLL_W - ns.Panel.space - ICON - 18 - x
+        local showValue = row.value:GetStringWidth() + 105 <= available
+        row.value:SetShown(showValue)
+        if showValue then x = x + row.value:GetStringWidth() + 10 end
+        row.where:SetPoint("TOPRIGHT", row, "TOPRIGHT", -x, -25)
+    else
+        row.value:Show()
+        row.value:SetPoint("RIGHT", row, "TOPRIGHT", -COL.value, -ROW_H / 2 + (#marks > 0 and 7 or 0))
     end
     row.ilvl:SetText(item.ilvl and tostring(item.ilvl) or "–")
     -- Against the worn one its difference, else the points themselves.
@@ -784,23 +728,7 @@ local function fillRow(row, entry, lines)
     local card = ns.ThemeArt.CardColour()
     row.back:SetVertexColor(card[1], card[2], card[3], card[4])
     local a = colour("accent")
-    row.edge:SetVertexColor(a[1], a[2], a[3], lines and 1 or 0)
-    if lines and (entry.tier or ns.Tiers.IsCraft(item.id) or ns.Tiers.CraftFor(item.id)) then
-        showShoppingButton(row)
-    elseif row.shop then
-        row.shop:Hide()
-    end
-    for i, fs in ipairs(row.details) do
-        local line = lines and lines[i]
-        if line then
-            local y = -row.baseHeight - (i - 1) * DETAIL_LINE
-            fs:SetPoint("TOPLEFT", row, "TOPLEFT", ICON + 18, y)
-            local inset = i <= 2 and row.shop and row.shop:IsShown() and row.shop:GetWidth() + CHIP_GAP or 0
-            fs:SetPoint("TOPRIGHT", row, "TOPRIGHT", -12 - inset, y)
-            fs:SetText(line)
-        end
-        fs:SetShown(line ~= nil)
-    end
+    row.edge:SetVertexColor(a[1], a[2], a[3], selected and 1 or 0)
 end
 
 -- ---------------------------------------------------------------------------
@@ -961,7 +889,7 @@ local function build()
     bar:SetScript("OnDragStop", function()
         frame:StopMovingOrSizing()
         frame.moved = true
-        ns.Panel.Reposition()
+        if state.open then Window.Draw() end
     end)
     frame.bar = bar
     frame.themeWatermark = true   -- the lists leave room below (Classic 2.0's filigree)
@@ -1107,17 +1035,32 @@ local function build()
     frame.hereChip = Chip(controls, function() return L.FILTER_HERE:format(ns.Source.PlaceName(ns.Source.Here())) end, get, set)
     frame.sourceChips[#frame.sourceChips + 1] = frame.hereChip
     frame.filterChips = chipsOf({ { "filterNow", "FILTER_NOW" }, { "filterBestArmor", "FILTER_BEST_ARMOR" },
-        { "filterBetter", "FILTER_BETTER" }, { "filterAlternatives", "FILTER_ALTERNATIVES" },
         { "filterTankHit", "FILTER_TANK_HIT" } })
-    frame.hitChip = frame.filterChips[#frame.filterChips]
-    frame.altChip = frame.filterChips[4]
-    frame.armorChip, frame.betterChip = frame.filterChips[2], frame.filterChips[3]
-    frame.betterChip:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-        GameTooltip:SetText(L.FILTER_BETTER_TIP)
-        GameTooltip:Show()
-    end)
-    frame.betterChip:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    frame.armorChip, frame.hitChip = frame.filterChips[2], frame.filterChips[3]
+    frame.modes = {}
+    local modeTips = { L.FILTER_ALL_TIP, L.FILTER_UPGRADES_TIP, L.FILTER_WITH_ALT_TIP }
+    for i, key in ipairs({ "TIERS_ALL", "TIERS_UPGRADES", "FILTER_WITH_ALT" }) do
+        local chip = Chip(controls, function() return L[key] end, function()
+            if not S("filterBetter") then return i == 1 end
+            return i == (S("filterAlternatives") and 3 or 2)
+        end, nil, { segment = true })
+        chip:SetScript("OnClick", function()
+            if chip.get() then return end
+            local db = ns.AccountDB()
+            db.filterBetter = Settings.Stored("filterBetter", i ~= 1)
+            if i ~= 1 then db.filterAlternatives = Settings.Stored("filterAlternatives", i == 3) end
+            Settings.Changed("filterBetter")
+        end)
+        chip:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+            GameTooltip:SetText(L[key])
+            GameTooltip:AddLine(modeTips[i], 1, 1, 1, true)
+            if i > 1 then GameTooltip:AddLine(L.FILTER_BETTER_TIP, 1, 1, 1, true) end
+            GameTooltip:Show()
+        end)
+        chip:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        frame.modes[i] = chip
+    end
 
     -- Row 3: the slots, their name under them.
     buildSlots()
@@ -1187,7 +1130,7 @@ function Window.Relayout()
         chip:Relabel()
     end
     frame.rowNames[1]:SetText(frame.inlineSource and L.ROW_SEARCH or L.ROW_CLASS)
-    frame.search:SetWidth(frame.inlineSource and WIDTH - 2 * PAD - LABEL_W or 170)
+    frame.search:SetWidth(frame.inlineSource and WIDTH - 2 * PAD - LABEL_W - frame.instances:GetWidth() - CHIP_GAP or 170)
     if frame.inlineSource then
         Layouts.PortraitControls(frame)
     else
@@ -1259,18 +1202,6 @@ local function paintWorn()
     paintEdges(w.edges, colour("muted"), 0.35)
 end
 
--- The list's rows from the offset on, as many as fit.
--- Only one row expands. Work back from the last row that must be
--- visible to find the earliest first row that still fits.
-local function firstVisible(last, height, index, extra, rowHeight)
-    local space = height + ROW_GAP
-    for i = last, 1, -1 do
-        space = space - rowHeight - ROW_GAP - (i == index and extra or 0)
-        if space < 0 then return math.min(last, i + 1) end
-    end
-    return 1
-end
-
 local function arrangeList(top, narrow)
     frame.narrow = narrow
     local inset = narrow and ns.Panel.space or 0
@@ -1288,7 +1219,6 @@ local function arrangeList(top, narrow)
     local label = L.SORT_BY:format(L["SORT_" .. sort])
     frame.sort.text:SetText(label .. (not narrow and sort ~= sortChoice() and ("  " .. L.SORT_POINTS_SLOT) or ""))
     if frame.inlineSource and frame.sort.text:GetStringWidth() > 365 then frame.sort.text:SetText(label) end
-    return narrow and NARROW_H or ROW_H
 end
 
 function Window.Draw(reveal)
@@ -1296,51 +1226,48 @@ function Window.Draw(reveal)
     local list = frame.list
     local top = frame.listTop + (wornShown() and (ROW_H + 8) or 0)
     local height = frame:GetHeight() - top - FOOTER_H
-    local opened, index, lines
+    local opened, index
     if state.open then
         for i, base in ipairs(entries) do
             if base.item.id == state.open then
                 opened, index = base, i
-                lines = details(opened)
                 break
             end
         end
         if not opened then state.open = nil end
     end
-    local rowHeight = arrangeList(top, frame.inlineSource and opened ~= nil and #opened.drops > 0)
-    local extra = lines and (#lines * DETAIL_LINE + 6) or 0
-    local limit = firstVisible(#entries, height, index, extra, rowHeight) - 1
+    arrangeList(top, opened ~= nil and ns.Panel.InList(frame))
+    local capacity = math.max(1, math.floor((height + ROW_GAP) / (ROW_H + ROW_GAP)))
+    local limit = math.max(0, #entries - capacity)
     if reveal and index then
-        local first = firstVisible(index, height, index, extra, rowHeight)
-        state.offset = math.min(index - 1, math.max(first - 1, state.offset))
+        state.offset = math.min(index - 1, math.max(index - capacity, state.offset))
     end
     state.offset = math.max(0, math.min(limit, state.offset))
     local y, n = 0, 0
     for i = state.offset + 1, #entries do
-        if y >= height or frame.narrow and y + rowHeight > height then break end
+        if n >= capacity then break end
         n = n + 1
         local row = list.rows[n] or newRow(list)
         list.rows[n] = row
         local e = entries[i]
-        arrangeRow(row, rowHeight)
-        fillRow(row, e, i == index and lines or nil)
+        arrangeRow(row, frame.narrow)
+        fillRow(row, e, i == index)
         Layouts.StyleRow(frame, row, i == index, i)
-        local h = rowHeight + (i == index and extra or 0)
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -y)
         row:SetPoint("TOPRIGHT", list, "TOPRIGHT", -SCROLL_W, -y)
-        row:SetHeight(h)
+        row:SetHeight(ROW_H)
         row:Show()
-        y = y + h + ROW_GAP
+        y = y + ROW_H + ROW_GAP
     end
     for i = n + 1, #list.rows do list.rows[i]:Hide(); list.rows[i].entry = nil end
     Layouts.Preview(frame, opened or entries[state.offset + 1])
-    ns.Panel.Show(frame, opened and #opened.drops > 0 and opened or nil, function() openRow(nil) end)
+    ns.Panel.Show(frame, opened, function() openRow(nil) end)
     local a = colour("accent")
     list.thumb:SetVertexColor(a[1], a[2], a[3], 0.8)
     list.thumb:SetShown(limit > 0)
     if limit > 0 then
-        local total = #entries * (rowHeight + ROW_GAP) - ROW_GAP + extra
+        local total = #entries * (ROW_H + ROW_GAP) - ROW_GAP
         local size = math.max(16, height * height / total)
         list.thumb:SetHeight(size)
         list.thumb:ClearAllPoints()

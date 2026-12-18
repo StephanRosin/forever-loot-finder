@@ -26,6 +26,45 @@ local ART_FPS, ART_FRAMES, ART_PER = 15, 40, 20
 
 local panel
 
+-- Keep long source lists, item effects and crafting hints reachable without
+-- increasing the height of a loot row or moving the selection.
+local function scrollBody(UI)
+    local scroll = CreateFrame("ScrollFrame", nil, panel)
+    scroll:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -TITLE_H)
+    scroll:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, 8)
+    local body = CreateFrame("Frame", nil, scroll)
+    body:SetSize(WIDTH, 1)
+    scroll:SetScrollChild(body)
+    scroll:EnableMouseWheel(true)
+    scroll:SetScript("OnMouseWheel", function(self, delta)
+        local y = self:GetVerticalScroll() - delta * 38
+        self:SetVerticalScroll(math.max(0, math.min(y, self:GetVerticalScrollRange())))
+    end)
+    local thumb = UI.fill(panel, "OVERLAY")
+    thumb:SetWidth(3)
+    thumb:Hide()
+    local function update()
+        local height, range = scroll:GetHeight(), scroll:GetVerticalScrollRange()
+        if not range or range < 1 or height < 1 then thumb:Hide(); return end
+        local size = height * height / (height + range)
+        thumb:SetHeight(size)
+        thumb:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", -5, -(height - size) * scroll:GetVerticalScroll() / range)
+        thumb:Show()
+    end
+    scroll:SetScript("OnVerticalScroll", update)
+    scroll:SetScript("OnScrollRangeChanged", update)
+    panel.scroll, panel.body, panel.thumb = scroll, body, thumb
+    return body
+end
+
+local function textBelow(body, above, size, kind, gap)
+    local text = ns.Window.UI.Text(body, size, kind)
+    text:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -gap)
+    text:SetPoint("TOPRIGHT", above, "BOTTOMRIGHT", 0, -gap)
+    text:SetWordWrap(true)
+    return text
+end
+
 local function build(parent)
     local UI = ns.Window.UI
     panel = CreateFrame("Frame", nil, parent)
@@ -45,12 +84,24 @@ local function build(parent)
     panel.title:SetPoint("RIGHT", bar, "RIGHT", -TITLE_H, 0)
     bar.close = UI.closeButton(bar, function() if panel.onClose then panel.onClose() end end)
 
-    panel.location = UI.Text(panel, 11, "muted")
-    panel.location:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, -(TITLE_H + 8))
-    panel.location:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD, -(TITLE_H + 8))
-    panel.location:SetWordWrap(true)
+    local body = scrollBody(UI)
+    panel.itemName = UI.Text(body, 14, "accent")
+    panel.itemName:SetPoint("TOPLEFT", body, "TOPLEFT", PAD, -9)
+    panel.itemName:SetPoint("TOPRIGHT", body, "TOPRIGHT", -PAD, -9)
+    panel.itemName:SetWordWrap(true)
+    panel.info = textBelow(body, panel.itemName, 11, "text", 4)
+    panel.location = textBelow(body, panel.info, 11, "muted", 6)
+    panel.notes = UI.Text(body, 11, "text")
+    panel.notes:SetWordWrap(true)
+    panel.shop = UI.Chip(panel, "", function() return false end, nil, { dot = true })
+    panel.shop:SetPoint("BOTTOM", panel, "BOTTOM", 0, 10)
+    panel.shop:SetScript("OnClick", function()
+        if panel.entry then ns.Shopping.Add(panel.entry.item.id) end
+    end)
+    panel.hint = UI.Text(body, 10, "muted")
+    panel.hint:SetWordWrap(true)
 
-    local map = CreateFrame("Frame", nil, panel)
+    local map = CreateFrame("Frame", nil, body)
     map:SetSize(MAP_W, MAP_W * 2 / 3)
     map:SetPoint("TOPLEFT", panel.location, "BOTTOMLEFT", 0, -6)
     if map.SetClipsChildren then map:SetClipsChildren(true) end
@@ -68,10 +119,10 @@ local function build(parent)
     if map.ring.SetMask then map.ring:SetMask("Interface\\CharacterFrame\\TempPortraitAlphaMask") end
     panel.map = map
 
-    local art = CreateFrame("Frame", nil, panel)
+    local art = CreateFrame("Frame", nil, body)
     art:SetSize(MAP_W, MODEL_H)
     -- A craft's recipe source, under its skill.
-    panel.recipe = UI.Text(panel, 11, "text")
+    panel.recipe = UI.Text(body, 11, "text")
     panel.recipe:SetPoint("TOPLEFT", panel.location, "BOTTOMLEFT", 0, -6)
     panel.recipe:SetPoint("TOPRIGHT", panel.location, "BOTTOMRIGHT", 0, -6)
     panel.recipe:SetWordWrap(true)
@@ -99,28 +150,28 @@ local function build(parent)
     art:Hide()
     panel.art = art
 
-    panel.entrance = UI.Text(panel, 11, "text")
+    panel.entrance = UI.Text(body, 11, "text")
     panel.entrance:SetPoint("TOPLEFT", map, "BOTTOMLEFT", 0, -6)
     panel.entrance:SetPoint("TOPRIGHT", map, "BOTTOMRIGHT", 0, -6)
     panel.entrance:SetWordWrap(true)
 
-    panel.who = UI.Text(panel, 14, "title")
+    panel.who = UI.Text(body, 14, "title")
     panel.who:SetPoint("TOPLEFT", panel.entrance, "BOTTOMLEFT", 0, -12)
     panel.who:SetPoint("TOPRIGHT", panel.entrance, "BOTTOMRIGHT", 0, -12)
-    panel.whoDetail = UI.Text(panel, 11, "muted")
+    panel.whoDetail = UI.Text(body, 11, "muted")
     panel.whoDetail:SetPoint("TOPLEFT", panel.who, "BOTTOMLEFT", 0, -3)
     panel.whoDetail:SetPoint("TOPRIGHT", panel.who, "BOTTOMRIGHT", 0, -3)
     panel.whoDetail:SetWordWrap(true)
 
     -- "Track recipe": Blizzard's recipe tracking, shown by its objective tracker
     -- and by Forever Quest Log (the crafted item as heading, reagents as objectives).
-    panel.track = UI.Chip(panel, function() return L.TRACK_RECIPE end,
+    panel.track = UI.Chip(body, function() return L.TRACK_RECIPE end,
         function() return Panel.IsTracked(panel.spellID) end,
         function(on) C_TradeSkillUI.SetRecipeTracked(panel.spellID, on, false) end)
     panel.track:Hide()
 
     -- A craft's reagents: a table (count and name, price each, line total), the sum, hints.
-    local mats = CreateFrame("Frame", nil, panel)
+    local mats = CreateFrame("Frame", nil, body)
     mats.rows = {}
     mats.headName, mats.headEach, mats.headSum = UI.Text(mats, 10, "muted"), UI.Text(mats, 10, "muted"), UI.Text(mats, 10, "muted")
     mats.rule = UI.fill(mats, "ARTWORK")
@@ -139,7 +190,7 @@ local function build(parent)
     mats:Hide()
     panel.mats = mats
 
-    panel.model = CreateFrame("PlayerModel", nil, panel)
+    panel.model = CreateFrame("PlayerModel", nil, body)
     panel.model:SetPoint("TOPLEFT", panel.whoDetail, "BOTTOMLEFT", 0, -6)
     panel.model:SetPoint("TOPRIGHT", panel.whoDetail, "BOTTOMRIGHT", 0, -6)
     panel.model:SetHeight(MODEL_H)
@@ -212,6 +263,7 @@ local function pick(entry)
         local place = ns.Source.Place(d)
         if place and place.entrance then return d, place end
     end
+    if not entry.drops[1] then return { unknown = true, instance = L.TIERS_UNKNOWN } end
     return entry.drops[1], ns.Source.Place(entry.drops[1])
 end
 
@@ -258,35 +310,85 @@ function Panel.RecipeText(spellID, made)
     return L.RECIPE:format(table.concat(parts, " · "))
 end
 
--- Keep the source readable after a drag or on a narrow display. If neither
--- edge has room, cover only the illustration until the detail is closed.
-function Panel.Reposition()
-    if not panel or not panel.parent then return end
-    local parent = panel.parent
-    local right, left = parent:GetRight(), parent:GetLeft()
-    local room = UIParent:GetWidth() / parent:GetScale()
-    local outside = not right or room - right >= Panel.space
-    local dock = not parent.narrow and parent.side:IsShown()
-        and (parent.insetSource or not outside and (not left or left < Panel.space))
+-- Prism has a dedicated column on the right. Compact can use the space
+-- beside the window if it fits. All other views reserve space inside it.
+function Panel.InList(parent)
+    if parent.layout == "PRISM" then return false end
+    if parent.layout ~= "COMPACT" then return true end
+    local right = parent:GetRight()
+    return right ~= nil and UIParent:GetWidth() / parent:GetScale() - right < Panel.space
+end
+
+local function reposition(parent)
+    local dock = parent.layout == "PRISM"
     panel:ClearAllPoints()
     panel.dockBack:SetShown(dock)
     local margin = dock and (parent.side:GetWidth() - WIDTH) / 2 or 0
     panel:SetHitRectInsets(-margin, -margin, 0, 0)
-    panel.model:SetHeight(parent.narrow and 177 or MODEL_H)
+    panel.model:SetHeight(parent.narrow and 155 or MODEL_H)
     if parent.narrow then
         -- Leave the filters, the slot controls and the comparison in place.
-        panel:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -8, -132)
+        local top = parent.view.tab == "tiers" and 154 or parent.inlineSource and 132 or parent.listTop
+        panel:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -8, -top)
         panel:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -8, 26)
     elseif dock then
         panel:SetPoint("TOP", parent.side, "TOP", 0, 0)
         panel:SetPoint("BOTTOM", parent.side, "BOTTOM", 0, 0)
-    elseif not outside and left and left >= Panel.space then
-        panel:SetPoint("TOPRIGHT", parent, "TOPLEFT", -4, 0)
-        panel:SetPoint("BOTTOMRIGHT", parent, "BOTTOMLEFT", -4, 0)
     else
         panel:SetPoint("TOPLEFT", parent, "TOPRIGHT", 4, 0)
         panel:SetPoint("BOTTOMLEFT", parent, "BOTTOMRIGHT", 4, 0)
     end
+end
+
+local function updateShop()
+    local listed = ns.Shopping.Has(panel.entry.item.id)
+    panel.shop.label = listed and L.SHOP_MARK or L.SHOP_ADD_THIS
+    panel.shop:Relabel()
+    panel.shop:SetEnabled(not listed)
+    ns.Window.UI.paintChip(panel.shop)
+    ns.Window.UI.paintText(panel.shop.text, listed and "muted" or "accent")
+end
+
+local function fitBody()
+    local top, bottom = panel.body:GetTop(), panel.hint:GetBottom()
+    if not top or not bottom then return end
+    panel.body:SetHeight(math.ceil(top - bottom) + 10)
+    local scroll = panel.scroll
+    scroll:UpdateScrollChildRect()
+    scroll:SetVerticalScroll(math.min(scroll:GetVerticalScroll(), scroll:GetVerticalScrollRange()))
+end
+
+local function itemDetails(entry, source)
+    local item, meta, notes = entry.item, {}, {}
+    panel.itemName:SetText(ns.Tiers.DisplayName(item.id, item.name) or L.ITEM_ID:format(item.id))
+    if entry.tier then meta[#meta + 1] = entry.tier .. " · " .. entry.setName end
+    if item.loaded and item.reqLevel and item.reqLevel > 1 then meta[#meta + 1] = L.REQ_LEVEL:format(item.reqLevel) end
+    if source.choice then meta[#meta + 1] = L.QUEST_CHOICE end
+    panel.info:SetText(table.concat(meta, "   ·   "))
+    for _, d in ipairs(entry.drops) do
+        if d ~= source then
+            local label = ns.Window.DropText(d)
+            if d.choice then label = label .. " (" .. L.QUEST_CHOICE .. ")" end
+            notes[#notes + 1] = label
+            if d.chest then notes[#notes + 1] = L.RAID_CHEST:format(d.chest) end
+        end
+    end
+    for _, effect in ipairs(item.effects or {}) do
+        notes[#notes + 1] = L["EFFECT_" .. effect.kind] .. ": " .. effect.text
+    end
+    panel.notes:SetText(table.concat(notes, "\n\n"))
+    local last = panel.model:IsShown() and panel.model or panel.whoDetail
+    if source.craft then last = panel.mats.last end
+    panel.notes:ClearAllPoints()
+    panel.notes:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -8)
+    panel.notes:SetPoint("TOPRIGHT", last, "BOTTOMRIGHT", 0, -8)
+    local shop = not panel.parent.side:IsShown() or panel.dockBack:IsShown()
+    panel.scroll:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, shop and 40 or 8)
+    panel.shop:SetShown(shop)
+    if shop then updateShop() end
+    panel.hint:SetPoint("TOPLEFT", panel.notes, "BOTTOMLEFT", 0, -5)
+    panel.hint:SetPoint("TOPRIGHT", panel.notes, "BOTTOMRIGHT", 0, -5)
+    panel.hint:SetText(L.CLICK_HINT)
 end
 
 -- Shows the panel beside parent for entry (nil hides it); onClose: its ×.
@@ -296,8 +398,11 @@ function Panel.Show(parent, entry, onClose)
         return
     end
     if not panel then build(parent) end
+    if not panel:IsShown() or not panel.entry or panel.entry.item.id ~= entry.item.id then
+        panel.scroll:SetVerticalScroll(0)
+    end
     panel.onClose, panel.entry, panel.parent = onClose, entry, parent
-    Panel.Reposition()
+    reposition(parent)
     local drop, place = pick(entry)
     panel.title:SetText(place and place.name or drop.world and L.WORLD_DROP or drop.instance)
     panel.location:SetText(place and place.location or drop.world and L.WORLD_WHERE or drop.rep and L.REP_WHERE or drop.quest and not drop.raid and L.QUEST or (drop.raid and L.RAID or L.DUNGEON))
@@ -310,7 +415,8 @@ function Panel.Show(parent, entry, onClose)
     -- Leave enough height for the material rows, prices and two lines of hints.
     local artName = drop.craft and #rows <= 4 and Panel.ArtFor(drop.prof)
     local art = panel.art
-    local height = parent.narrow and 150 or MODEL_H
+    local height = MODEL_H
+    if parent.narrow then height = parent.inlineSource and 132 or 95 end
     local width = MAP_W * height / MODEL_H
     art:SetSize(width, height)
     if artName and artName ~= art.name then
@@ -341,7 +447,12 @@ function Panel.Show(parent, entry, onClose)
     panel.spellID = craft and craft.spellID
     panel.track:SetShown(Panel.CanTrack(panel.spellID))
     ns.Window.UI.paintChip(panel.track)
-    if drop.craft then
+    if drop.unknown then
+        panel.location:SetText("")
+        panel.who:SetText("")
+        panel.whoDetail:SetText("")
+        model:Hide()
+    elseif drop.craft then
         panel.title:SetText(drop.instance)
         panel.location:SetText(L.CRAFT_SKILL:format(drop.skill or 0))
         panel.entrance:SetText("")
@@ -387,7 +498,9 @@ function Panel.Show(parent, entry, onClose)
         model.facing = 0
         model:SetFacing(0)
     end
+    itemDetails(entry, drop)
     panel:Show()
+    fitBody()
 end
 
 -- Tracking needs the client's recipe tracker and the craft's recipe spell.
@@ -419,6 +532,7 @@ function Panel.Restyle()
     local c = UI.colour("muted")
     panel.mats.rule:SetVertexColor(c[1], c[2], c[3], 0.5)
     local a = UI.colour("accent")
+    panel.thumb:SetVertexColor(a[1], a[2], a[3], .8)
     panel.map.ring:SetVertexColor(a[1], a[2], a[3], 0.55)
 end
 
@@ -512,7 +626,7 @@ function Panel.ShowMats(rows, missing, pending)
     if sum == 0 and #missing > 0 then hints[#hints + 1] = L.MATS_NONE
     elseif not all then hints[#hints + 1] = L.MATS_SOME end
     if at and time() - at >= 2 * 86400 then hints[#hints + 1] = L.MATS_OLD end
-    local above = mats.add
+    local above = mats
     for i, fs in ipairs(mats.hints) do
         fs:ClearAllPoints()
         fs:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -8)
@@ -521,11 +635,13 @@ function Panel.ShowMats(rows, missing, pending)
         above = fs
     end
     mats:SetHeight(-y + 72)
+    mats.last = #hints > 0 and mats.hints[#hints] or mats
 end
 
 ns.Shopping.OnChange(function()
-    if panel and panel:IsShown() and panel.mats.drop then
-        Panel.ShowMats(ns.Shopping.Materials(panel.mats.drop))
+    if panel and panel:IsShown() then
+        if panel.shop:IsShown() then updateShop() end
+        if panel.mats.drop then Panel.Refresh() end
     end
 end)
 

@@ -25,40 +25,20 @@ local sources = {
     { "filterVendors", "FILTER_VENDORS", 103, 185 },
 }
 
--- FileDataIDs shipped by the Forever client. The talent portraits fill
--- the top 360 pixels of a 512px square. Centre each crop on the character.
-local function portrait(file, centre)
-    local width = 228
-    local left = math.min(512 - width, math.max(0, centre - width / 2))
-    return { file, left / 512, (left + width) / 512, 0, 360 / 512 }
-end
-
--- Separate scenes for the hybrid builds, from the class talent atlases.
-local portraits = {
-    WARRIOR = { ARMS = portrait(538607, 363), FURY = portrait(538608, 330), PROT = portrait(538609, 320) },
-    PALADIN = { HOLY = portrait(538593, 302), PROT = portrait(538594, 283), UNSEALED = portrait(538595, 355),
-        HOLYSHOCK = { 4631337, 1160 / 2048, 1608 / 2048, 6 / 2048, 714 / 2048 } },
-    HUNTER = { TURRET = portrait(538585, 169), WEAVE = portrait(538584, 268), MELEE = portrait(538586, 121) },
-    ROGUE = { ASSA = portrait(538599, 238), COMBAT = portrait(538600, 344), SUB = portrait(538601, 319) },
-    PRIEST = { DISC = portrait(538596, 355), HOLY = portrait(538597, 208), SHADOW = portrait(538598, 281) },
-    SHAMAN = { ELE = portrait(538602, 246), ENH = portrait(538603, 207), RESTO = portrait(571736, 248) },
-    MAGE = { ARCANE = portrait(538587, 338), FIRE = portrait(538588, 169), FROST = portrait(538589, 323),
-        FFB = { 4631318, 960 / 2048, 1408 / 2048, 780 / 2048, 1488 / 2048 } },
-    WARLOCK = { AFF = portrait(538604, 359), DEMO = portrait(538605, 200), DESTRO = portrait(538606, 246),
-        SMRUIN = { 4631386, 1160 / 2048, 1608 / 2048, 6 / 2048, 714 / 2048 } },
-    DRUID = { BALANCE = portrait(538580, 318), CAT = portrait(538582, 397),
-        BEAR = portrait(538581, 215), RESTO = portrait(538583, 260) },
-}
-
+-- Each portrait occupies the upper 256 x 384 pixels of a 256 x 512 texture.
+-- Preserve the face proportions when longer spec names need a second row.
 local function showPortrait(f, class)
     local spec = ns.Rules.SpecOf(class)
-    local data = portraits[class][spec.id]
     local art = f.side.art
-    if f.side.portrait ~= data then
-        f.side.portrait = data
-        art:SetTexture(data[1])
-        art:SetTexCoord(data[2], data[3], data[4], data[5])
+    local file = ART .. "Portraits\\" .. class .. "_" .. spec.id .. ".png"
+    if f.side.portrait ~= file then
+        f.side.portrait = file
+        art:SetTexture(file)
     end
+    local aspect = art:GetWidth() / art:GetHeight()
+    local dx = math.max(0, (1 - 1.5 * aspect) / 2)
+    local dy = math.max(0, (.75 - .5 / aspect) / 2)
+    art:SetTexCoord(dx, 1 - dx, dy, .75 - dy)
     f.side.spec:SetText(L[ns.Rules.SpecLabelKey(class, spec)])
     f.side.spec:SetTextColor(unpack(f.style.accent))
 end
@@ -146,27 +126,12 @@ local function buildMenu(f)
     end)
     menu:SetPoint("TOPLEFT", toggle, "BOTTOMLEFT", 0, -3)
     f.layoutToggle = toggle
-    f.instances = button(f.bar, 104, 22, function() ns.DungeonUI.Toggle() end)
-    f.instances:SetPoint("RIGHT", f.tabs.loot, "LEFT", -6, 0)
-    f.onlyUpgrades = button(f.bar, 122, 22, function()
-        local db = ns.AccountDB()
-        local on = Settings.Get("filterBetter") and not Settings.Get("filterAlternatives")
-        if not on then
-            f.previousBetter = Settings.Get("filterBetter")
-            f.previousAlt = Settings.Get("filterAlternatives")
-        end
-        local better = not on or f.previousBetter == true
-        local alternatives = on and f.previousAlt ~= false
-        db.filterBetter = Settings.Stored("filterBetter", better)
-        db.filterAlternatives = Settings.Stored("filterAlternatives", alternatives)
-        Settings.Changed("filterBetter")
-    end)
-    f.onlyUpgrades:SetPoint("RIGHT", f.instances, "LEFT", -6, 0)
-    f.allSlots = button(f.bar, 105, 22, function()
+    f.instances = button(f.lootControls, 164, 22, function() ns.DungeonUI.Toggle() end)
+    f.allSlots = button(f.lootControls, 105, 20, function()
         f.view.slot, f.view.invSlot = nil, nil
         ns.Window.Relayout()
     end)
-    f.allSlots:SetPoint("RIGHT", f.onlyUpgrades, "LEFT", -6, 0)
+    f.allSlots:SetPoint("LEFT", f.slotName, "RIGHT", 12, 0)
 end
 
 -- A pin is a shortcut for the existing source chips. Preserve instance
@@ -300,6 +265,11 @@ function Layouts.Build(f, state, openRow, deltaText)
     side.art = side:CreateTexture(nil, "ARTWORK")
     side.art:SetPoint("TOPLEFT")
     side.art:SetWidth(SIDE)
+    side.shade = ns.Window.UI.fill(side, "ARTWORK", 1)
+    side.shade:SetPoint("BOTTOMLEFT", side.art, "BOTTOMLEFT")
+    side.shade:SetPoint("BOTTOMRIGHT", side.art, "BOTTOMRIGHT")
+    side.shade:SetHeight(52)
+    side.shade:SetGradient("VERTICAL", CreateColor(0, 0, 0, .86), CreateColor(0, 0, 0, 0))
     side.spec = label(side, 14, 91, 304, 188, "CENTER")
     side.rim = CreateFrame("Frame", nil, side)
     side.rim:SetAllPoints(side.art)
@@ -420,15 +390,22 @@ function Layouts.Arrange(f, top, size, pad, barHeight)
     -- Outlined theme fonts need a dark ground. With Classic's unoutlined
     -- font the atlas can use the light parchment of its map.
     f.inlineSource = shadow
-    f.insetSource = layout == "PRISM" or layout == "SHADOW"
     f.paper = layout == "ATLAS" and ns.Themes.Outline() == ""
     f.layoutToggle:Relabel()
     f.layoutToggle.text:SetTextColor(unpack(accent))
     for key, b in pairs(f.layoutMenu.items) do paint(b, L["LAYOUT_" .. key], accent, key == f.layout) end
-    f.instances:SetShown(wide)
-    f.onlyUpgrades:Hide()
+    f.instances:SetShown(wide and loot)
+    f.instances:ClearAllPoints()
+    f.search:ClearAllPoints()
+    if shadow then
+        f.instances:SetPoint("TOPRIGHT", f.body, "TOPRIGHT", -pad, -barHeight - 10)
+        f.search:SetPoint("RIGHT", f.instances, "LEFT", -6, 0)
+    else
+        f.instances:SetPoint("RIGHT", f.body, "TOPRIGHT", -pad, 37 - top - (prism and CHART + 12 or 0))
+        f.search:SetPoint("TOPRIGHT", f.body, "TOPRIGHT", -pad, -barHeight - 10)
+    end
     f.allSlots:Hide()
-    paint(f.instances, L.LAYOUT_INSTANCES, accent)
+    paint(f.instances, L.DUNGEON_TITLE_OUT, accent)
     local width, height = f.baseWidth + (wide and SIDE or 0), wide and HEIGHT or f.baseHeight
     f:SetSize(width, height)
     local screenWidth, screenHeight = UIParent:GetWidth(), UIParent:GetHeight()
@@ -436,11 +413,9 @@ function Layouts.Arrange(f, top, size, pad, barHeight)
         f:SetScale(math.min(1, (screenWidth - 16) / width, (screenHeight - 16) / height))
     end
     if not f.moved then
-        -- Reserve the external source column only when both windows fit.
+        -- Only the compact layout can open an external source on the right.
         local space = ns.Panel.space
-        local offset = screenWidth >= width + space + 16 and -space / 2 or 0
-        -- Keep space for the shopping note on the left on wide screens.
-        if f.insetSource or wide and screenWidth >= width + 2 * space + 16 then offset = 0 end
+        local offset = not wide and screenWidth >= width + space + 16 and -space / 2 or 0
         f:ClearAllPoints()
         f:SetPoint("CENTER", UIParent, "CENTER", offset, 0)
     end
@@ -456,6 +431,7 @@ function Layouts.Arrange(f, top, size, pad, barHeight)
         tint(f.tint, style.base, .95)
         local art = f.side.art
         f.side.spec:SetShown(layout == "SHADOW")
+        f.side.shade:SetShown(layout == "SHADOW")
         f.side.rim:SetShown(layout == "SHADOW")
         if layout == "SHADOW" then
             if not shadow then
@@ -474,7 +450,7 @@ function Layouts.Arrange(f, top, size, pad, barHeight)
     end
     -- Keep the header and the list together: Shadow has no slot strip,
     -- Prism adds a chart above it. The original always has its usual height.
-    f.listTop = top + (shadow and -40 or prism and CHART + 12 or 0)
+    f.listTop = top + (shadow and -36 or prism and CHART + 12 or 0)
     arrangeSlots(f, f.listTop - size - 50, size, pad, shadow, prism)
     place(f.slotName, f.body, pad, f.listTop - 44)
 end
@@ -532,12 +508,7 @@ end
 function Layouts.Refresh(f, best, compare, class)
     if f.layout == "SHADOW" then showPortrait(f, class) end
     f.compare = compare
-    f.onlyUpgrades:SetShown(styles[f.layout] ~= nil and f.view.tab ~= "tiers" and compare)
-    f.allSlots:SetShown(f.onlyUpgrades:IsShown() and f.view.slot ~= nil)
-    if f.onlyUpgrades:IsShown() then
-        paint(f.onlyUpgrades, L.TIERS_UPGRADES, f.style.accent,
-            Settings.Get("filterBetter") and not Settings.Get("filterAlternatives"))
-    end
+    f.allSlots:SetShown(f.style ~= nil and f.view.tab ~= "tiers" and f.view.text == "" and f.view.slot ~= nil)
     if f.allSlots:IsShown() then paint(f.allSlots, L.SLOT_ALL, f.style.accent) end
     if f.view.tab == "tiers" then return end
     if f.layout == "ATLAS" then updateMap(f) end
@@ -563,9 +534,6 @@ local function paperRow(row, selected, index)
     write(row.ilvl, ink)
     write(row.points, row.entry.delta and row.entry.delta > 0 and positive or ink)
     write(row.verdict, row.entry.verdict == "UPGRADE" and positive or ink)
-    if selected then
-        for _, line in ipairs(row.details) do write(line, ink) end
-    end
 end
 
 function Layouts.StyleRow(f, row, selected, index)
