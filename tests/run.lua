@@ -1030,7 +1030,21 @@ do
             if class == M.state.class then ns.CharDB().spec = spec.id else Rules.Choose(class, spec.id) end
             ns.Layouts.Refresh(f, {}, false, class)
             local file = f.side.art._texture
-            local path = "Media/Layouts/Portraits/" .. class .. "_" .. spec.id .. ".png"
+            local shadow = class == "PRIEST" and spec.id == "SHADOW"
+            local path = "Media/Layouts/" .. (shadow and "Loops/" or "Portraits/") .. class .. "_" .. spec.id .. ".png"
+            local tick = f.side:GetScript("OnUpdate")
+            check("only Shadow animates " .. class .. spec.id, tick ~= nil, shadow)
+            if shadow then
+                local side = f.side
+                local first = table.concat(side.art._texCoord, ",")
+                tick(side, 1)
+                check("15 frames per second", side.loopFrame, 15)
+                check("motion changes the texture crop", table.concat(side.art._texCoord, ",") ~= first, true)
+                ns.Layouts.Refresh(f, {}, true, class)
+                check("loot refresh preserves loop position", side.loopFrame, 15)
+                tick(side, 3)
+                check("seam returns to first crop", table.concat(side.art._texCoord, ","), first)
+            end
             check("unique portrait " .. class .. spec.id, file == ("Interface\\AddOns\\ForeverLootFinder\\" .. path:gsub("/", "\\")) and not art[file], true)
             local image = assert(io.open(ROOT .. "/" .. path, "rb"))
             check("PNG portrait", image:read(8), "\137PNG\r\n\26\n")

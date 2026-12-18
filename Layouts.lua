@@ -7,20 +7,47 @@ ns.Layouts = Layouts
 local SIDE, HEIGHT, METER = 370, 724, 39
 local ART = "Interface\\AddOns\\" .. ADDON .. "\\Media\\Layouts\\"
 local white, dim, green, red = { .95, .95, .99 }, { .75, .77, .82 }, { .43, .96, .71 }, { 1, .56, .48 }
+
+-- The Shadow test loop has 60 frames on one 2048 px sheet. Each 200 x 300
+-- frame has a two-pixel gutter to prevent sampling the adjacent portrait.
+local function advancePortrait(side, elapsed)
+    side.loopTime = (side.loopTime + elapsed) % 4
+    local frame = math.floor(side.loopTime * 15)
+    if frame == side.loopFrame then return end
+    side.loopFrame = frame
+    local x = 2 + (frame % 10) * 204
+    local y = 2 + math.floor(frame / 10) * 304
+    local art = side.art
+    local aspect = art:GetWidth() / art:GetHeight()
+    local dx = math.max(0, (200 - 300 * aspect) / 2)
+    local dy = math.max(0, (300 - 200 / aspect) / 2)
+    art:SetTexCoord((x + dx) / 2048, (x + 200 - dx) / 2048, (y + dy) / 2048, (y + 300 - dy) / 2048)
+end
+
 -- Each portrait occupies the upper 256 x 384 pixels of a 256 x 512 texture.
 -- Preserve the face proportions when longer spec names need a second row.
 local function showPortrait(f, class)
     local spec = ns.Rules.SpecOf(class)
-    local art = f.side.art
-    local file = ART .. "Portraits\\" .. class .. "_" .. spec.id .. ".png"
-    if f.side.portrait ~= file then
-        f.side.portrait = file
+    local side = f.side
+    local art = side.art
+    local animated = class == "PRIEST" and spec.id == "SHADOW"
+    local file = ART .. (animated and "Loops\\" or "Portraits\\") .. class .. "_" .. spec.id .. ".png"
+    if side.portrait ~= file then
+        side.portrait = file
         art:SetTexture(file)
+        side.loopTime = 0
+        side:SetScript("OnUpdate", animated and advancePortrait or nil)
     end
-    local aspect = art:GetWidth() / art:GetHeight()
-    local dx = math.max(0, (1 - 1.5 * aspect) / 2)
-    local dy = math.max(0, (.75 - .5 / aspect) / 2)
-    art:SetTexCoord(dx, 1 - dx, dy, .75 - dy)
+    if animated then
+        -- Reapply the crop after layout changes without restarting the loop.
+        side.loopFrame = nil
+        advancePortrait(side, 0)
+    else
+        local aspect = art:GetWidth() / art:GetHeight()
+        local dx = math.max(0, (1 - 1.5 * aspect) / 2)
+        local dy = math.max(0, (.75 - .5 / aspect) / 2)
+        art:SetTexCoord(dx, 1 - dx, dy, .75 - dy)
+    end
     f.side.spec:SetText(L[ns.Rules.SpecLabelKey(class, spec)])
     f.side.spec:SetTextColor(unpack(f.style.accent))
 end
