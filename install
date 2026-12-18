@@ -23,6 +23,7 @@ mkdir -p "$TARGET/Media"
 cp -r "$HERE/Media/Professions" "$TARGET/Media/"
 # Classic's window: ring, shadow and corner masks (Border.lua, Corners.lua).
 cp -r "$HERE/Media/Frame" "$TARGET/Media/"
+cp -r "$HERE/Media/Layouts" "$TARGET/Media/"
 # The sort icon (Forever Quest Log's own drawing).
 cp "$HERE/Media/IconSort.tga" "$TARGET/Media/"
 # The options window's gold art (ForeverBuffWheel/tools/make_gold).

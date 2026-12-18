@@ -185,7 +185,7 @@ local function setLoss(sets, worn)
 end
 Filter.SetLoss = setLoss
 
-local function evaluate(item, o, slot)
+local function evaluate(item, o, slot, chart)
     local stats = item.stats or {}
     -- A one-hander looked at for the off hand: its DPS as an off hand's.
     if slot == Rules.SLOT.OFFHAND then stats = Rules.AsOffHand(stats, item.equipLoc) end
@@ -224,15 +224,11 @@ local function evaluate(item, o, slot)
             if not entry.points or r.points > entry.points then entry.points, entry.pointsRole, entry.pointsRoom = r.points, r.role, r.room end
         end
     end
-    if not o.better then return entry end
-    -- What is worn is no alternative to itself, in either ring or trinket slot.
-    for _, worn in ipairs(Filter.WornIn(slot)) do
-        if worn.id == item.id then return nil end
-    end
-    -- Nor what is in the bags.
-    for _, w in ipairs(o.bags and o.worn(slot) or {}) do
-        if w.id == item.id then return nil end
-    end
+    if not o.better and not chart then return entry end
+    -- Prism can show the best upgrade without hiding weaker gear or changing
+    -- the sort order. Keep its comparison separate from the list's verdict.
+    local unfiltered = not o.better and entry or nil
+    if o.hasItem(slot, item.id) then return unfiltered end
     if entry.unclear then
         entry.verdict = "ALT"
     else
@@ -249,6 +245,12 @@ local function evaluate(item, o, slot)
                 entry.verdict, entry.delta, entry.against = r.verdict, r.delta, against
             end
         end
+    end
+    if unfiltered then
+        entry.chartDelta = entry.verdict == "UPGRADE" and entry.delta or nil
+        entry.chartAgainst = entry.against
+        entry.verdict, entry.delta, entry.against = nil, nil, nil
+        return entry
     end
     if not entry.verdict then return nil end
     if entry.verdict == "ALT" and not o.alternatives then return nil end
@@ -280,11 +282,28 @@ function Filter.Compare(sort)
     end
 end
 
+-- Compare each candidate with the same inventory snapshot. Even when
+-- comparing a specific ring, neither of the two worn rings is a new item.
+local function ownedLookup(o)
+    local ids = {}
+    return function(slot, id)
+        if not ids[slot] then
+            local set = {}
+            for _, w in ipairs(Filter.WornIn(slot)) do set[w.id] = true end
+            if o.bags then
+                for _, w in ipairs(o.worn(slot)) do set[w.id] = true end
+            end
+            ids[slot] = set
+        end
+        return ids[slot][id]
+    end
+end
+
 -- o: class, level, roles (set), slot (key or nil), now, bestArmor, dungeons,
 -- raids, better, alternatives, text, sort, worn(slot) -> list of worn items.
 -- Returns the entries ({ item, drops, roles, verdict, delta, unclear }),
 -- and how many items the client does not know.
-function Filter.Run(o)
+function Filter.Run(o, chart)
     Rules.ReadChar()
     -- The worn items once per slot and run: every item asks them (hit room), thousands without a filter.
     local wornOf, worn = {}, o.worn
@@ -305,6 +324,7 @@ function Filter.Run(o)
             return w
         end }, { __index = o })
     end
+    if chart or o.better then o = setmetatable({ hasItem = ownedLookup(o) }, { __index = o }) end
     local list, seen, unknown = {}, {}, 0
     local text = o.text and o.text ~= "" and o.text:lower() or nil
     -- A search is global: every source, slot, class and role; only the name counts.
@@ -379,7 +399,7 @@ function Filter.Run(o)
                 keep, unknown = false, unknown + 1
                 ns.Items.Retry(item) -- the stats may come later: read again, now and then
             end
-            local entry = keep and (evaluate(item, plain, slot) or global and { item = item, roles = {}, slot = slot })
+            local entry = keep and (evaluate(item, plain, slot, chart and not global) or global and { item = item, roles = {}, slot = slot })
             if entry then
                 entry.drops = drops
                 list[#list + 1] = entry

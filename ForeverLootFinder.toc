@@ -37,6 +37,7 @@ Source.lua
 Filter.lua
 Tiers.lua
 DungeonUpgrades.lua
+Layouts.lua
 Window.lua
 Panel.lua
 ShoppingUI.lua

@@ -462,3 +462,14 @@ L.WINGS = {
     ["Scarlet Monastery: Armory"] = "Waffenkammer", ["Scarlet Monastery: Cathedral"] = "Kathedrale",
     ["Lower Blackrock Spire"] = "Untere", ["Upper Blackrock Spire"] = "Obere",
 }
+
+L.LAYOUT = "Layout"
+L.LAYOUT_COMPACT, L.LAYOUT_SHADOW, L.LAYOUT_ATLAS, L.LAYOUT_PRISM = "Original", "Schatten", "Beuteatlas", "Prisma"
+L.LAYOUT_INSTANCES = "Instanzen"
+L.LAYOUT_DETAILS = "Details"
+L.LAYOUT_ALL = "Alle Quellen"
+L.LAYOUT_PEAK = "Bestes Upgrade je Slot"
+L.LAYOUT_POINTS = "Höchste Punkte je Slot"
+L.LAYOUT_MAP = "Klick für diese Quelle, erneut klicken für alle. Mehrere Quellen oben auswählen."
+L.LAYOUT_OLD, L.LAYOUT_NEW = "Bisher", "Neu"
+L.LAYOUT_MORE = "Weitere Werte im Tooltip"

@@ -16,6 +16,22 @@ Typing a name searches all items, pauses the slot and filters and shows absolute
 search to restore the previous comparison. Use the arrow on Dungeons or Raids to choose instances. Styled like the other Forever addons, registered with Forever Themes.
 English and German.
 
+## Layouts
+
+Open the **Layout** menu next to the window title to switch views. Your choice is saved for the account.
+All views share the search, filters, sorting, item details, tier sets and shopping list.
+
+- **Original** keeps the compact window and is the default.
+- **Shadow** places the equipment slots around an illustration. Click a slot to filter the list.
+- **Loot Atlas** lets you isolate a source on the map. Click the same marker again for all source types.
+  The source buttons still support combinations and instance selections.
+- **Prism** compares the best upgrade in each slot. The chart uses absolute scores during a global search
+  or when viewing another class. Click a bar to focus on that slot.
+
+In the three wider layouts, hover to preview an item and click to keep its details open.
+If the source panel has no room beside the window, it temporarily covers the illustration.
+Close the panel to see the preview again.
+
 ## Tier sets
 
 The **Tier sets** tab compares T0, T0.5 and T1 for your character's selected spec. Each total shows the change

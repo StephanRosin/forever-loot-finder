@@ -14,6 +14,7 @@ local Panel = {}
 ns.Panel = Panel
 
 local WIDTH, TITLE_H, PAD = 330, 32, 12
+Panel.space = WIDTH + 4
 local MAP_W = WIDTH - 2 * PAD
 local MODEL_H = 230
 local MARKER = "Interface\\Minimap\\Dungeon"
@@ -29,8 +30,10 @@ local function build(parent)
     local UI = ns.Window.UI
     panel = CreateFrame("Frame", nil, parent)
     panel:SetWidth(WIDTH)
-    panel:SetPoint("TOPLEFT", parent, "TOPRIGHT", 4, 0)
-    panel:SetPoint("BOTTOMLEFT", parent, "BOTTOMRIGHT", 4, 0)
+    panel:SetFrameLevel(parent:GetFrameLevel() + 8)
+    panel.dockBack = UI.fill(panel, "BACKGROUND", -8)
+    panel.dockBack:SetAllPoints(parent.side)
+    panel.dockBack:SetVertexColor(.05, .05, .065, 1)
     panel:EnableMouse(true)
     local bar = CreateFrame("Frame", nil, panel)
     bar:SetHeight(TITLE_H)
@@ -255,6 +258,31 @@ function Panel.RecipeText(spellID, made)
     return L.RECIPE:format(table.concat(parts, " · "))
 end
 
+-- Keep the source readable after a drag or on a narrow display. If neither
+-- edge has room, cover only the illustration until the detail is closed.
+function Panel.Reposition()
+    if not panel or not panel.parent then return end
+    local parent = panel.parent
+    local right, left = parent:GetRight(), parent:GetLeft()
+    local room = UIParent:GetWidth() / parent:GetScale()
+    local outside = not right or room - right >= Panel.space
+    local dock = not outside and (not left or left < Panel.space) and parent.side:IsShown()
+    panel:ClearAllPoints()
+    panel.dockBack:SetShown(dock)
+    local margin = dock and (parent.side:GetWidth() - WIDTH) / 2 or 0
+    panel:SetHitRectInsets(-margin, -margin, 0, 0)
+    if dock then
+        panel:SetPoint("TOP", parent.side, "TOP", 0, 0)
+        panel:SetPoint("BOTTOM", parent.side, "BOTTOM", 0, 0)
+    elseif not outside and left and left >= Panel.space then
+        panel:SetPoint("TOPRIGHT", parent, "TOPLEFT", -4, 0)
+        panel:SetPoint("BOTTOMRIGHT", parent, "BOTTOMLEFT", -4, 0)
+    else
+        panel:SetPoint("TOPLEFT", parent, "TOPRIGHT", 4, 0)
+        panel:SetPoint("BOTTOMLEFT", parent, "BOTTOMRIGHT", 4, 0)
+    end
+end
+
 -- Shows the panel beside parent for entry (nil hides it); onClose: its ×.
 function Panel.Show(parent, entry, onClose)
     if not entry then
@@ -263,6 +291,7 @@ function Panel.Show(parent, entry, onClose)
     end
     if not panel then build(parent) end
     panel.onClose, panel.entry, panel.parent = onClose, entry, parent
+    Panel.Reposition()
     local drop, place = pick(entry)
     panel.title:SetText(place and place.name or drop.world and L.WORLD_DROP or drop.instance)
     panel.location:SetText(place and place.location or drop.world and L.WORLD_WHERE or drop.rep and L.REP_WHERE or drop.quest and not drop.raid and L.QUEST or (drop.raid and L.RAID or L.DUNGEON))

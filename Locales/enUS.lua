@@ -484,3 +484,14 @@ L.WINGS = {
     ["Scarlet Monastery: Armory"] = "Armory", ["Scarlet Monastery: Cathedral"] = "Cathedral",
     ["Lower Blackrock Spire"] = "Lower", ["Upper Blackrock Spire"] = "Upper",
 }
+
+L.LAYOUT = "Layout"
+L.LAYOUT_COMPACT, L.LAYOUT_SHADOW, L.LAYOUT_ATLAS, L.LAYOUT_PRISM = "Original", "Shadow", "Loot Atlas", "Prism"
+L.LAYOUT_INSTANCES = "Instances"
+L.LAYOUT_DETAILS = "Details"
+L.LAYOUT_ALL = "All sources"
+L.LAYOUT_PEAK = "Best upgrade by slot"
+L.LAYOUT_POINTS = "Highest points by slot"
+L.LAYOUT_MAP = "Click to isolate a source, click again for all. Combine sources above."
+L.LAYOUT_OLD, L.LAYOUT_NEW = "Current", "New"
+L.LAYOUT_MORE = "More stats in the tooltip"
