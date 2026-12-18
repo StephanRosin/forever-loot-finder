@@ -24,6 +24,7 @@ local Lib = LibForeverThemes
 local WIDTH, HEIGHT, TITLE_H, PAD = 780, 640, 32, 12
 local CHIP_H, CHIP_GAP, SLOT_SIZE = 22, 6, 32
 local LABEL_W = 62   -- the row names (Class:, Sources:, Filters:) left of the chips
+local NARROW_H = 62
 local ROW_H, ROW_GAP, DETAIL_LINE, ICON = 44, 4, 16, 34
 -- Right edges of the row's columns (item level, points, verdict, main value), from the row's
 -- right; the headers above use the same. Rows end SCROLL_W short of the list (the scroll thumb).
@@ -439,7 +440,7 @@ local function paintSlots()
         b.glow:SetVertexColor(a[1], a[2], a[3], 0.6)
         b.glow:SetShown(on)
         b.mark:SetVertexColor(a[1], a[2], a[3], 1)
-        b.mark:SetShown(on)
+        b.mark:SetShown(on and not frame.inlineSource)
     end
     local slot = state.slot and Rules.SLOT[state.slot]
     frame.slotName:SetText(searching() and L.GLOBAL_SEARCH or slot and L["SLOT_" .. slot.key] or L.SLOT_ALL)
@@ -543,26 +544,19 @@ local function newRow(parent)
     row.iconEdges = edges(row.frame)
     row.name = Text(row, 13, "text", false)
     row.name:SetPoint("TOPLEFT", row, "TOPLEFT", ICON + 18, -7)
-    row.name:SetPoint("TOPRIGHT", row, "TOPRIGHT", -(COL.value + 100), -7)
     row.where = Text(row, 11, "text")
     row.where:SetAlpha(0.85)
     row.where:SetPoint("TOPLEFT", row, "TOPLEFT", ICON + 18, -25)
-    row.where:SetPoint("TOPRIGHT", row, "TOPRIGHT", -(COL.value + 100), -25)
     row.ilvl = Text(row, 18, "title")
-    row.ilvl:SetPoint("RIGHT", row, "TOPRIGHT", -COL.ilvl, -ROW_H / 2)
     row.ilvl:SetJustifyH("RIGHT")
     row.points = Text(row, 15, "text", false)
-    row.points:SetPoint("RIGHT", row, "TOPRIGHT", -COL.points, -ROW_H / 2)
     row.points:SetJustifyH("RIGHT")
     row.verdict = Text(row, 11, "text", false)
-    row.verdict:SetPoint("RIGHT", row, "TOPRIGHT", -COL.verdict, -ROW_H / 2)
     row.verdict:SetJustifyH("RIGHT")
     row.value = Text(row, 12, "text", false)
-    row.value:SetPoint("RIGHT", row, "TOPRIGHT", -COL.value, -ROW_H / 2)
     row.value:SetJustifyH("RIGHT")
     -- Marks (bonus armor, hit) right under the value, which moves up for them.
     row.badges = Text(row, 11, "text", false)
-    row.badges:SetPoint("TOPRIGHT", row.value, "BOTTOMRIGHT", 0, -1)
     row.badges:SetJustifyH("RIGHT")
     row.details = {}
     for i = 1, 11 do
@@ -669,12 +663,12 @@ end)
 local function showShoppingButton(row)
     if not row.shop then
         row.shop = Chip(row, "", function() return false end, nil, { dot = true })
-        row.shop:SetPoint("TOPRIGHT", row, "TOPRIGHT", -12, -ROW_H)
         row.shop:SetScript("OnClick", function()
             local id = row.entry.item.id
             if not ns.Shopping.Has(id) then ns.Shopping.Add(id) end
         end)
     end
+    row.shop:SetPoint("TOPRIGHT", row, "TOPRIGHT", -12, -row.baseHeight)
     row.shop:Show()
     paintShoppingButton(row)
 end
@@ -708,6 +702,28 @@ local function wornShown()
     return not tiers() and not searching() and ownClass() and S("filterBetter") and state.slot ~= nil
 end
 
+-- In the three-column view the stat, marks and verdict share a third line.
+local function arrangeRow(row, height)
+    if row.baseHeight == height then return end
+    row.baseHeight = height
+    local narrow = height == NARROW_H
+    local inset = COL.value + 100
+    row.name:SetPoint("TOPRIGHT", row, "TOPRIGHT", narrow and -108 or -inset, -7)
+    row.where:SetPoint("TOPRIGHT", row, "TOPRIGHT", narrow and -12 or -inset, -25)
+    row.verdict:SetPoint("RIGHT", row, "TOPRIGHT", narrow and -12 or -COL.verdict, narrow and -49 or -ROW_H / 2)
+    row.value:ClearAllPoints()
+    row.badges:ClearAllPoints()
+    row.value:SetJustifyH(narrow and "LEFT" or "RIGHT")
+    if narrow then
+        row.value:SetPoint("LEFT", row, "TOPLEFT", ICON + 18, -49)
+    else
+        row.badges:SetPoint("TOPRIGHT", row.value, "BOTTOMRIGHT", 0, -1)
+    end
+    for _, fs in ipairs({row.ilvl, row.points}) do
+        fs:SetPoint("RIGHT", row, "TOPRIGHT", fs == row.ilvl and -COL.ilvl or -COL.points, narrow and -13 or -ROW_H / 2)
+    end
+end
+
 local function fillRow(row, entry, lines)
     row.entry = entry
     local item = entry.item
@@ -736,7 +752,14 @@ local function fillRow(row, entry, lines)
     if bonus then marks[#marks + 1] = L.BONUS_ARMOR:format(item.bonusArmor) end
     if entry.hit then marks[#marks + 1] = L.HIT_MARK:format(entry.hit) end
     row.badges:SetText(table.concat(marks, " · "))
-    row.value:SetPoint("RIGHT", row, "TOPRIGHT", -COL.value, -ROW_H / 2 + (#marks > 0 and 7 or 0))
+    if frame.narrow then
+        local inset = entry.verdict and 104 or 12
+        row.badges:SetPoint("RIGHT", row, "TOPRIGHT", -inset, -49)
+        local right = inset + (#marks > 0 and row.badges:GetStringWidth() + 6 or 0)
+        row.value:SetPoint("RIGHT", row, "TOPRIGHT", -right, -49)
+    else
+        row.value:SetPoint("RIGHT", row, "TOPRIGHT", -COL.value, -ROW_H / 2 + (#marks > 0 and 7 or 0))
+    end
     paintText(row.badges, nil, UP_COLOR)
     row.value:SetText(statText(entry))
     paintText(row.value, entry.unclear and "muted" or "text")
@@ -752,7 +775,7 @@ local function fillRow(row, entry, lines)
     -- Against the worn one its difference, else the points themselves.
     if (entry.tier or wornShown()) and entry.delta then
         local d = math.floor(entry.delta + 0.5)
-        row.points:SetText(entry.tier and deltaText(entry.delta) or ("%+d"):format(d))
+        row.points:SetText((entry.tier or frame.chartTitle:IsShown()) and deltaText(entry.delta) or ("%+d"):format(d))
         paintText(row.points, nil, entry.delta > 0 and UP_COLOR or colour("muted"))
     else
         row.points:SetText(entry.points and tostring(math.floor(entry.points + 0.5)) or "")
@@ -770,7 +793,7 @@ local function fillRow(row, entry, lines)
     for i, fs in ipairs(row.details) do
         local line = lines and lines[i]
         if line then
-            local y = -ROW_H - (i - 1) * DETAIL_LINE
+            local y = -row.baseHeight - (i - 1) * DETAIL_LINE
             fs:SetPoint("TOPLEFT", row, "TOPLEFT", ICON + 18, y)
             local inset = i <= 2 and row.shop and row.shop:IsShown() and row.shop:GetWidth() + CHIP_GAP or 0
             fs:SetPoint("TOPRIGHT", row, "TOPRIGHT", -12 - inset, y)
@@ -855,6 +878,7 @@ local function buildWorn()
     w.label:SetPoint("TOPLEFT", w, "TOPLEFT", ICON + 18, -7)
     w.name = Text(w, 13, "text", false)
     w.name:SetPoint("TOPLEFT", w, "TOPLEFT", ICON + 18, -22)
+    w.name:SetPoint("TOPRIGHT", w, "TOPRIGHT", -108, -22)
     w.ilvl = Text(w, 18, "title")
     w.ilvl:SetPoint("RIGHT", w, "TOPRIGHT", -COL.ilvl, -ROW_H / 2)
     w.ilvl:SetJustifyH("RIGHT")
@@ -1117,7 +1141,7 @@ local function build()
     for _, h in ipairs({ { "value", "COL_VALUE" }, { "verdict", "COL_VERDICT" }, { "points", "COL_POINTS", "POINTS" },
         { "ilvl", "COL_ILVL", "ILVL" } }) do
         local b = CreateFrame("Button", nil, body)
-        b:SetSize(80, 16)
+        b:SetSize(h[1] == "ilvl" and 45 or 80, 16)
         b.text = Text(b, 11, "muted", false)
         b.text:SetPoint("RIGHT")
         b.text:SetJustifyH("RIGHT")
@@ -1205,7 +1229,6 @@ local function paintWorn()
     if not wornShown() then return end
     w:ClearAllPoints()
     w:SetPoint("TOPLEFT", frame.body, "TOPLEFT", PAD, -frame.listTop)
-    w:SetPoint("TOPRIGHT", frame.body, "TOPRIGHT", -PAD - SCROLL_W, -frame.listTop)
     local list = Filter.WornIn(slot, state.invSlot)
     local item = list[1]
     w.label:SetText(L.WORN)
@@ -1233,22 +1256,38 @@ end
 -- The list's rows from the offset on, as many as fit.
 -- Only one row expands. Work back from the last row that must be
 -- visible to find the earliest first row that still fits.
-local function firstVisible(last, height, index, extra)
+local function firstVisible(last, height, index, extra, rowHeight)
     local space = height + ROW_GAP
     for i = last, 1, -1 do
-        space = space - ROW_H - ROW_GAP - (i == index and extra or 0)
+        space = space - rowHeight - ROW_GAP - (i == index and extra or 0)
         if space < 0 then return math.min(last, i + 1) end
     end
     return 1
+end
+
+local function arrangeList(top, narrow)
+    frame.narrow = narrow
+    local inset = narrow and ns.Panel.space or 0
+    local list = frame.list
+    list:ClearAllPoints()
+    list:SetPoint("TOPLEFT", frame.body, "TOPLEFT", PAD, -top)
+    list:SetPoint("BOTTOMRIGHT", frame.body, "BOTTOMRIGHT", -PAD - inset, FOOTER_H)
+    frame.worn:SetPoint("TOPRIGHT", frame.body, "TOPRIGHT", -PAD - SCROLL_W - inset, -frame.listTop)
+    for _, h in pairs(frame.heads) do
+        h:SetShown(not narrow or h.sort ~= nil)
+        h:SetPoint("TOPRIGHT", frame.body, "TOPRIGHT", -h.inset - inset, 18 - frame.listTop)
+    end
+    frame.sort:SetWidth(narrow and 194 or 420)
+    local sort = (tiers() or searching()) and sortChoice() or Filter.SortFor(sortChoice(), state.slot)
+    frame.sort.text:SetText(L.SORT_BY:format(L["SORT_" .. sort])
+        .. (not narrow and sort ~= sortChoice() and ("  " .. L.SORT_POINTS_SLOT) or ""))
+    return narrow and NARROW_H or ROW_H
 end
 
 function Window.Draw(reveal)
     if not frame then return end
     local list = frame.list
     local top = frame.listTop + (wornShown() and (ROW_H + 8) or 0)
-    list:ClearAllPoints()
-    list:SetPoint("TOPLEFT", frame.body, "TOPLEFT", PAD, -top)
-    list:SetPoint("BOTTOMRIGHT", frame.body, "BOTTOMRIGHT", -PAD, FOOTER_H)
     local height = frame:GetHeight() - top - FOOTER_H
     local opened, index, lines
     if state.open then
@@ -1261,23 +1300,25 @@ function Window.Draw(reveal)
         end
         if not opened then state.open = nil end
     end
+    local rowHeight = arrangeList(top, frame.inlineSource and opened ~= nil and #opened.drops > 0)
     local extra = lines and (#lines * DETAIL_LINE + 6) or 0
-    local limit = firstVisible(#entries, height, index, extra) - 1
+    local limit = firstVisible(#entries, height, index, extra, rowHeight) - 1
     if reveal and index then
-        local first = firstVisible(index, height, index, extra)
+        local first = firstVisible(index, height, index, extra, rowHeight)
         state.offset = math.min(index - 1, math.max(first - 1, state.offset))
     end
     state.offset = math.max(0, math.min(limit, state.offset))
     local y, n = 0, 0
     for i = state.offset + 1, #entries do
-        if y >= height then break end
+        if y >= height or frame.narrow and y + rowHeight > height then break end
         n = n + 1
         local row = list.rows[n] or newRow(list)
         list.rows[n] = row
         local e = entries[i]
+        arrangeRow(row, rowHeight)
         fillRow(row, e, i == index and lines or nil)
         Layouts.StyleRow(frame, row, i == index, i)
-        local h = ROW_H + (i == index and extra or 0)
+        local h = rowHeight + (i == index and extra or 0)
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -y)
         row:SetPoint("TOPRIGHT", list, "TOPRIGHT", -SCROLL_W, -y)
@@ -1292,7 +1333,7 @@ function Window.Draw(reveal)
     list.thumb:SetVertexColor(a[1], a[2], a[3], 0.8)
     list.thumb:SetShown(limit > 0)
     if limit > 0 then
-        local total = #entries * (ROW_H + ROW_GAP) - ROW_GAP + extra
+        local total = #entries * (rowHeight + ROW_GAP) - ROW_GAP + extra
         local size = math.max(16, height * height / total)
         list.thumb:SetHeight(size)
         list.thumb:ClearAllPoints()
@@ -1319,6 +1360,7 @@ function Window.Update()
         paintSlots()
     end
     paintWorn()
+    local best
     -- The loot tables load over several frames: the window is there at once.
     if not ns.Source.Ready() and not loading and not loadWhy then
         loading = true
@@ -1346,7 +1388,9 @@ function Window.Update()
             entries, unknown, totals, available = ns.Tiers.List(o.tier, o.upgrades, o.sort)
             paintTiers(totals)
         else
-            entries, unknown = Filter.Run(o, frame.layout == "PRISM" and not state.slot and ownClass() and not searching())
+            local chart = frame.chartTitle:IsShown()
+            local mode = ownClass() and not searching() and "UPGRADES" or "POINTS"
+            entries, unknown, best = Filter.Run(o, chart and mode)
         end
         if ns.perf then ns.perf.run = debugprofilestop() - runStart end
         -- Other filters, another list: back to its top (items arriving keep the place).
@@ -1369,11 +1413,9 @@ function Window.Update()
         if tiers() then paintTiers() end
         frame.list.empty:SetText(loading and L.LOADING_TABLES or L["SOURCE_" .. (loadWhy or "NONE")])
     end
-    Layouts.Refresh(frame, entries, ownClass() and not searching())
+    Layouts.Refresh(frame, best, ownClass() and not searching(), currentClass())
     frame.count:SetText(L.HITS:format(#entries))
     local sort = (tiers() or searching()) and sortChoice() or Filter.SortFor(sortChoice(), state.slot)
-    frame.sort.text:SetText(L.SORT_BY:format(L["SORT_" .. sort])
-        .. (sort ~= sortChoice() and ("  " .. L.SORT_POINTS_SLOT) or ""))
     for _, b in pairs(frame.heads) do
         local label = L[b.label]
         if b.key == "points" and (tiers() or wornShown()) then label = L.COL_DELTA end

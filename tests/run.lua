@@ -943,7 +943,7 @@ do
         check("growth covers header height", f:GetHeight() - f.listTop >= f.baseHeight - originalTop, true)
         check("map in atlas", f.side.map:IsShown(), key == "ATLAS")
         check("caption on character", f.slots[1].caption:IsShown(), key == "SHADOW")
-        check("chart in prism", f.chartTitle:IsShown(), key == "PRISM")
+        check("chart in prism and shadow", f.chartTitle:IsShown(), key == "PRISM" or key == "SHADOW")
         local row = f.list.rows[2]
         row:GetScript("OnEnter")(row)
         check("hover previews second item", f.side.entry, row.entry)
@@ -958,12 +958,31 @@ do
     for _, b in ipairs(f.slots) do
         check("bar agrees with actual filter " .. b.slot.key, b.chart.best and b.chart.best.score, best[b.slot.key])
     end
-    click(f.slots[1].chart)
-    check("chart selects slot", W.State().slot, "HEAD")
-    check("one slot frees chart space", f.chartTitle:IsShown(), false)
-    click(f.allSlots)
-    check("all slots again", W.State().slot, nil)
-    check("restored chart", f.chartTitle:IsShown(), true)
+    for _, key in ipairs({ "SHADOW", "PRISM" }) do
+        selectLayout(key)
+        local fullWidth = f:GetWidth()
+        local _, _, _, right = f.list:GetPoint("BOTTOMRIGHT")
+        click(f.slots[1].chart)
+        check("chart selects slot", W.State().slot, "HEAD")
+        check("chart remains visible", f.chartTitle:IsShown(), true)
+        for _, b in ipairs(f.slots) do
+            check("other slots keep their scores " .. b.slot.key, b.chart.best and b.chart.best.score, best[b.slot.key])
+        end
+        click(f.allSlots)
+        check("all slots again", W.State().slot, nil)
+        W.OpenEntry(1)
+        local panel = ns.Panel.Frame()
+        check("detail stays within same window", f:GetWidth(), fullWidth)
+        check("detail stays inside frame", select(2, panel:GetPoint(key == "SHADOW" and "TOPRIGHT" or "TOP")),
+            key == "SHADOW" and f or f.side)
+        check("bars stay visible with details", f.chartTitle:IsShown(), true)
+        check("source leaves slots visible", panel.dockBack:IsShown(), key == "PRISM")
+        check("only shadow reflows list", select(4, f.list:GetPoint("BOTTOMRIGHT")) < right, key == "SHADOW")
+        check("active preview collapses", f.side.detail.text:GetText(), ns.L.LAYOUT_COLLAPSE)
+        if key == "SHADOW" then click(f.side.detail) else panel.onClose() end
+        check("list regains its full width", select(4, f.list:GetPoint("BOTTOMRIGHT")), right)
+        check("list after closing details", snapshot(), baseline)
+    end
     click(f.onlyUpgrades)
     check("upgrade shortcut enables comparison", Settings.Get("filterBetter"), true)
     check("upgrade shortcut excludes alternatives", Settings.Get("filterAlternatives"), false)
@@ -995,6 +1014,32 @@ do
     check("same list across layouts", ns.Shopping.Has(id), not listed)
     click(f.side.shop)
     check("inspector restores item", ns.Shopping.Has(id), listed)
+    local theme = ns.Themes.Current()
+    local color = ns.Themes.Color("TECH")
+    ns.Themes.Switch("TECH")
+    ns.Themes.SetColor("GREEN")
+    for i = 1, 3 do
+        check("portrait caption uses live theme", f.side.spec._textColor[i], ns.Themes.Accent()[i])
+        check("bars use live theme", f.slots[1].chart.bg._vertex[i], ns.Themes.Accent()[i])
+    end
+    ns.Themes.SetColor(color)
+    ns.Themes.Switch(theme)
+    local art = {}
+    local oldSpec = ns.CharDB().spec
+    for class, specs in pairs(Rules.SPECS) do
+        local original = Rules.SpecOf(class)
+        for _, spec in ipairs(specs) do
+            if class == M.state.class then ns.CharDB().spec = spec.id else Rules.Choose(class, spec.id) end
+            ns.Layouts.Refresh(f, {}, false, class)
+            local file = f.side.art._texture
+            check("unique client portrait " .. class .. spec.id, type(file) == "number" and not art[file], true)
+            art[file] = true
+            check("portrait label " .. class .. spec.id, f.side.spec:GetText(), ns.L[Rules.SpecLabelKey(class, spec)])
+        end
+        if class ~= M.state.class then Rules.Choose(class, original.id) end
+    end
+    ns.CharDB().spec = oldSpec
+    W.Update()
     click(f.tabs.shop)
     selectLayout("PRISM")
     check("shopping tab remains open", f.shop:IsShown() and not f.side:IsShown(), true)

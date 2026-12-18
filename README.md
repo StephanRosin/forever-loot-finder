@@ -22,15 +22,17 @@ Open the **Layout** menu next to the window title to switch views. Your choice i
 All views share the search, filters, sorting, item details, tier sets and shopping list.
 
 - **Original** keeps the compact window and is the default.
-- **Shadow** places the equipment slots around an illustration. Click a slot to filter the list.
+- **Shadow** surrounds a portrait of your current spec with 15 equipment slots. Each bar shows the
+  best upgrade for that slot. Click the slot or its bar to filter the list. Opening an item keeps the
+  bars and comparison visible and puts its source inside the window. Colours follow your theme.
 - **Loot Atlas** lets you isolate a source on the map. Click the same marker again for all source types.
   The source buttons still support combinations and instance selections.
-- **Prism** compares the best upgrade in each slot. The chart uses absolute scores during a global search
-  or when viewing another class. Click a bar to focus on that slot.
+- **Prism** displays the same upgrade bars above the slots. Click a bar to focus on that slot.
 
-In the three wider layouts, hover to preview an item and click to keep its details open.
-If the source panel has no room beside the window, it temporarily covers the illustration.
-Close the panel to see the preview again.
+Shadow and Prism keep every bar visible when you select a slot or open an item. During a global
+search or when viewing another class, the bars show absolute scores. Both layouts keep a fixed width.
+In the three wider layouts, hover to preview an item and click to keep its details open. The source
+can temporarily cover the preview in Prism, in Shadow's tier sets and in Loot Atlas on narrow screens.
 
 ## Tier sets
 

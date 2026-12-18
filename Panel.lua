@@ -75,7 +75,7 @@ local function build(parent)
     panel.recipe:SetPoint("TOPLEFT", panel.location, "BOTTOMLEFT", 0, -6)
     panel.recipe:SetPoint("TOPRIGHT", panel.location, "BOTTOMRIGHT", 0, -6)
     panel.recipe:SetWordWrap(true)
-    art:SetPoint("TOPLEFT", panel.recipe, "BOTTOMLEFT", 0, -8)
+    art:SetPoint("TOP", panel.recipe, "BOTTOM", 0, -8)
     -- Both sheets stay loaded side by side and only their alpha flips:
     -- SetTexture to the other file each loop showed a black frame while it loaded.
     art.sheets = {}
@@ -266,12 +266,18 @@ function Panel.Reposition()
     local right, left = parent:GetRight(), parent:GetLeft()
     local room = UIParent:GetWidth() / parent:GetScale()
     local outside = not right or room - right >= Panel.space
-    local dock = not outside and (not left or left < Panel.space) and parent.side:IsShown()
+    local dock = not parent.narrow and parent.side:IsShown()
+        and (parent.insetSource or not outside and (not left or left < Panel.space))
     panel:ClearAllPoints()
     panel.dockBack:SetShown(dock)
     local margin = dock and (parent.side:GetWidth() - WIDTH) / 2 or 0
     panel:SetHitRectInsets(-margin, -margin, 0, 0)
-    if dock then
+    panel.model:SetHeight(parent.narrow and 177 or MODEL_H)
+    if parent.narrow then
+        -- Leave the filters, the slot controls and the comparison in place.
+        panel:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -8, -132)
+        panel:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -8, 26)
+    elseif dock then
         panel:SetPoint("TOP", parent.side, "TOP", 0, 0)
         panel:SetPoint("BOTTOM", parent.side, "BOTTOM", 0, 0)
     elseif not outside and left and left >= Panel.space then
@@ -304,14 +310,18 @@ function Panel.Show(parent, entry, onClose)
     -- Leave enough height for the material rows, prices and two lines of hints.
     local artName = drop.craft and #rows <= 4 and Panel.ArtFor(drop.prof)
     local art = panel.art
+    local height = parent.narrow and 150 or MODEL_H
+    local width = MAP_W * height / MODEL_H
+    art:SetSize(width, height)
     if artName and artName ~= art.name then
         for i, tex in ipairs(art.sheets) do tex:SetTexture(ART_DIR .. artName .. "_" .. i .. ".png") end
     end
     art.name, art.frame, art.t = artName, nil, 0
     art:SetShown(not not artName)
     local above = artName and art or drop.craft and panel.recipe or (drop.world or drop.rep) and panel.location or panel.entrance
-    panel.who:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -12)
-    panel.who:SetPoint("TOPRIGHT", above, "BOTTOMRIGHT", 0, -12)
+    local margin = artName and (MAP_W - width) / 2 or 0
+    panel.who:SetPoint("TOPLEFT", above, "BOTTOMLEFT", -margin, -12)
+    panel.who:SetPoint("TOPRIGHT", above, "BOTTOMRIGHT", margin, -12)
     panel.track:ClearAllPoints()
     panel.track:SetPoint("RIGHT", panel.who, "RIGHT", 0, 0)
     local recipe = craft and Panel.RecipeText(craft.spellID, craft.item)

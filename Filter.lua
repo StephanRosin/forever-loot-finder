@@ -225,7 +225,7 @@ local function evaluate(item, o, slot, chart)
         end
     end
     if not o.better and not chart then return entry end
-    -- Prism can show the best upgrade without hiding weaker gear or changing
+    -- The chart can show the best upgrade without hiding weaker gear or changing
     -- the sort order. Keep its comparison separate from the list's verdict.
     local unfiltered = not o.better and entry or nil
     if o.hasItem(slot, item.id) then return unfiltered end
@@ -299,10 +299,25 @@ local function ownedLookup(o)
     end
 end
 
+-- Collect winners before restricting the visible list to the chosen slot.
+-- A one-hander can also compete for the off hand, with its own DPS weight.
+local function chartCandidate(best, entry, compare)
+    if not entry or not entry.slot then return end
+    local score = entry.points
+    if compare then score = entry.chartDelta or (entry.verdict == "UPGRADE" and entry.delta) end
+    if not score or score <= 0 then return end
+    local key = entry.slot.key
+    local old = best[key]
+    if not old or score > old.score or score == old.score and entry.item.id < old.item.id then
+        best[key] = { item = entry.item, score = score }
+    end
+end
+
 -- o: class, level, roles (set), slot (key or nil), now, bestArmor, dungeons,
 -- raids, better, alternatives, text, sort, worn(slot) -> list of worn items.
 -- Returns the entries ({ item, drops, roles, verdict, delta, unclear }),
--- and how many items the client does not know.
+-- the number of unknown items and, when requested, the best item per slot
+-- by upgrade delta ("UPGRADES") or absolute score ("POINTS").
 function Filter.Run(o, chart)
     Rules.ReadChar()
     -- The worn items once per slot and run: every item asks them (hit room), thousands without a filter.
@@ -329,6 +344,8 @@ function Filter.Run(o, chart)
     local text = o.text and o.text ~= "" and o.text:lower() or nil
     -- A search is global: every source, slot, class and role; only the name counts.
     local global = text ~= nil
+    local best = chart and {} or nil
+    local compare = chart == "UPGRADES" and not global
     local plain = global and setmetatable({ better = false }, { __index = o }) or o
     local wearLevel = o.now and o.level or nil
     local wanted = o.slot and Rules.SLOT[o.slot]
@@ -376,7 +393,8 @@ function Filter.Run(o, chart)
             local item = #drops > 0 and Items.Instant(id) or nil
             if #drops > 0 and not item then unknown = unknown + 1 end
             -- The cheap checks first (equip location, class, armour type), the full item only then.
-            local slot = item and (not global and wanted or Rules.SlotOf(item.equipLoc, o.class)) or nil
+            local slot = item and (not global and not chart and wanted or Rules.SlotOf(item.equipLoc, o.class)) or nil
+            local visible = global or not wanted or item and Rules.InSlot(wanted, item.equipLoc, o.class)
             local keep = item ~= nil and global or slot ~= nil and Rules.InSlot(slot, item.equipLoc, o.class)
                 and Rules.CanWear(o.class, item.classID, item.subClassID, item.equipLoc, wearLevel)
                 and not (o.bestArmor and not Rules.IsBestArmor(o.class, item.classID, item.subClassID,
@@ -396,11 +414,20 @@ function Filter.Run(o, chart)
             -- the item yet (Forever's new crafts); it waits like an unknown one.
             if keep and item.loaded and not Rules.HasStats(item.stats, item.onUse) and not item.otherStats
                 and #(item.effects or {}) == 0 then
-                keep, unknown = false, unknown + 1
+                keep = false
+                if visible then unknown = unknown + 1 end
                 ns.Items.Retry(item) -- the stats may come later: read again, now and then
             end
-            local entry = keep and (evaluate(item, plain, slot, chart and not global) or global and { item = item, roles = {}, slot = slot })
-            if entry then
+            local entry = keep and (evaluate(item, plain, slot, compare) or global and { item = item, roles = {}, slot = slot })
+            if best and keep then
+                chartCandidate(best, entry, compare)
+                if not global and item.equipLoc == "INVTYPE_WEAPON" and Rules.DUAL_WIELD[o.class] then
+                    local off = evaluate(item, plain, Rules.SLOT.OFFHAND, compare)
+                    chartCandidate(best, off, compare)
+                    if wanted == Rules.SLOT.OFFHAND then entry = off end
+                end
+            end
+            if entry and visible then
                 entry.drops = drops
                 list[#list + 1] = entry
             end
@@ -409,7 +436,7 @@ function Filter.Run(o, chart)
     local sortStart = debugprofilestop and debugprofilestop() or 0
     table.sort(list, Filter.Compare(global and o.sort or Filter.SortFor(o.sort, o.slot)))
     Filter.perf = { sort = (debugprofilestop and debugprofilestop() or 0) - sortStart, items = #ns.Source.Drops() }
-    return list, unknown
+    return list, unknown, best
 end
 
 -- The worn items of a slot (both rings, both trinkets), or of one
@@ -439,11 +466,16 @@ function Filter.Options(over)
         pickDungeons = S("pickDungeons"), pickRaids = S("pickRaids"),
     }
     for k, v in pairs(over or {}) do o[k] = v end
-    local invSlot = o.invSlot
+    -- A character-window shortcut singles out one ring or trinket. Other
+    -- slots in its chart must still use their own inventory locations.
+    local function inventory(slot)
+        if slot.key == o.slot then return o.invSlot end
+    end
     if not o.worn and o.bags then
         -- With the bags: what is carried for the slot joins the worn (Filter.Run keeps it per slot).
         local carried
         o.worn = function(slot)
+            local invSlot = inventory(slot)
             local list = Filter.WornIn(slot, invSlot)
             list.need = invSlot and 1 or #slot.inv
             carried = carried or Items.InBags()
@@ -459,7 +491,7 @@ function Filter.Options(over)
             return list
         end
     end
-    o.worn = o.worn or function(slot) return Filter.WornIn(slot, invSlot) end
+    o.worn = o.worn or function(slot) return Filter.WornIn(slot, inventory(slot)) end
     return o
 end
 
