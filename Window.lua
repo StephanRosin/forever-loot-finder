@@ -546,7 +546,7 @@ local function newRow(parent)
     row.badges:SetPoint("TOPRIGHT", row.value, "BOTTOMRIGHT", 0, -1)
     row.badges:SetJustifyH("RIGHT")
     row.details = {}
-    for i = 1, 10 do
+    for i = 1, 11 do
         local d = Text(row, 11, "text")
         d:SetPoint("TOPLEFT", row, "TOPLEFT", ICON + 18, -ROW_H - (i - 1) * DETAIL_LINE)
         d:SetPoint("TOPRIGHT", row, "TOPRIGHT", -12, -ROW_H - (i - 1) * DETAIL_LINE)
@@ -619,17 +619,43 @@ local function newRow(parent)
     return row
 end
 
+local function deltaText(delta)
+    local label = ("%+.1f"):format(delta)
+    if ns.Locale.Current() == "deDE" then label = label:gsub("%.", ",") end
+    return label
+end
+
+local function craftText(entry)
+    local craft = entry.crafted
+    local parts = { dropText(entry.craftSource) }
+    if craft.item.ilvl then parts[#parts + 1] = L.COL_ILVL .. " " .. craft.item.ilvl end
+    if craft.equipped then
+        parts[#parts + 1] = L.TIERS_EQUIPPED
+    elseif craft.delta then
+        parts[#parts + 1] = deltaText(craft.delta) .. " " .. L.COL_POINTS
+    end
+    return table.concat(parts, " · ")
+end
+
 local function details(entry)
     local lines = {}
-    if #entry.drops == 0 then lines[1] = L.TIERS_UNKNOWN end
+    if entry.tier then lines[1] = entry.tier .. " · " .. entry.setName end
+    if #entry.drops == 0 then lines[#lines + 1] = L.TIERS_UNKNOWN end
     for i, d in ipairs(entry.drops) do
         if i > 4 then
             lines[#lines + 1] = L.MORE_DROPS:format(#entry.drops - 4)
             break
         end
         local line = (d.quest or d.craft) and dropText(d) or ("%s  %s"):format(d.raid and L.RAID or L.DUNGEON, dropText(d))
+        if d == entry.craftSource then line = craftText(entry) end
         lines[#lines + 1] = line .. (d.choice and ("  (" .. L.QUEST_CHOICE .. ")") or "")
         if d.chest then lines[#lines + 1] = L.RAID_CHEST:format(d.chest) end
+    end
+    if entry.craftSource and entry.slot then
+        local recipe = ns.Panel.RecipeText(entry.craftSource.spellID, entry.craftSource.item)
+        if recipe then lines[#lines + 1] = recipe end
+        local key = entry.slot.key
+        lines[#lines + 1] = key == "LEGS" and L.TIERS_LEGS or L.TIERS_SPECIALTY:format(L["SLOT_" .. key])
     end
     local item = entry.item
     for i, e in ipairs(item.effects or {}) do
@@ -647,12 +673,6 @@ local function wornShown()
     return not tiers() and ownClass() and S("filterBetter") and state.slot ~= nil
 end
 
-local function deltaText(delta)
-    local label = ("%+.1f"):format(delta)
-    if ns.Locale.Current() == "deDE" then label = label:gsub("%.", ",") end
-    return label
-end
-
 local function fillRow(row, entry, open)
     row.entry = entry
     local item = entry.item
@@ -664,13 +684,20 @@ local function fillRow(row, entry, open)
     local d = entry.drops[1]
     local more = #entry.drops > 1 and ("  (+%d)"):format(#entry.drops - 1) or ""
     if entry.tier then
-        row.where:SetText(("%s · %s · %s"):format(entry.tier, L["SLOT_" .. entry.slot.key], entry.setName))
+        local origin = L.TIERS_UNKNOWN
+        if d then
+            if d.quest then origin = L.QUEST_NAME:format(d.quest)
+            elseif d.boss then origin = d.boss .. " · " .. d.instance
+            else origin = dropText(d) end
+        end
+        row.where:SetText(("%s · %s · %s"):format(entry.tier, L["SLOT_" .. entry.slot.key], origin))
     else
         row.where:SetText(dropText(d) .. more .. (d.forever and ("  " .. L.NEW_MARK) or ""))
     end
     -- Bears live on armour: an item's bonus armour stands out.
     local bonus = item.bonusArmor and currentClass() == "DRUID" and entry.roles[1] and entry.roles[1].role == "TANK"
     local marks = {}
+    if entry.craftSource and entry.craftSource ~= d then marks[#marks + 1] = "+ " .. entry.craftSource.instance end
     if bonus then marks[#marks + 1] = L.BONUS_ARMOR:format(item.bonusArmor) end
     if entry.hit then marks[#marks + 1] = L.HIT_MARK:format(entry.hit) end
     row.badges:SetText(table.concat(marks, " · "))
@@ -1214,6 +1241,7 @@ function Window.Update()
             paintTiers(totals)
         else
             entries, unknown = Filter.Run(o)
+            entries = ns.Tiers.Group(entries)
         end
         if ns.perf then ns.perf.run = debugprofilestop() - runStart end
         -- Other filters, another list: back to its top (items arriving keep the place).

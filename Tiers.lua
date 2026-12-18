@@ -111,9 +111,36 @@ local catalog = {
 }
 
 Tiers.labels = { "T0", "T0.5", "T1" }
-local setOf = {}
+-- Artisan's Tier shares the set and slot, but has its own stats and recipes.
+-- WoWSims Forever set ids, in shoulder, glove, leg, boot order.
+local artisan = {
+    [2098] = { 273906, 273905, 273904, 273907 }, -- Manaflare Regalia
+    [2099] = { 273930, 273929, 273928, 273931 }, -- Grimstitch Armor
+    [2100] = { 273942, 273941, 273940, 273943 }, -- Demonheart Raiment
+    [2101] = { 273902, 273901, 273900, 273903 }, -- Wildstalker Armor
+    [2102] = { 273946, 273945, 273944, 273947 }, -- Battlegear of Glory
+    [2103] = { 273950, 273949, 273948, 273951 }, -- Battleplate of Glory
+    [2104] = { 273926, 273925, 273924, 273927 }, -- Vestments of Conviction
+    [2105] = { 273922, 273921, 273920, 273923 }, -- Raiments of Conviction
+    [2106] = { 273910, 273909, 273908, 273911 }, -- Justice Battlegear
+    [2107] = { 273914, 273913, 273912, 273915 }, -- Justice Armor
+    [2108] = { 273918, 273917, 273916, 273919 }, -- Justice Battleplate
+    [2109] = { 273938, 273937, 273936, 273939 }, -- The Spiritcaller
+    [2110] = { 273934, 273933, 273932, 273935 }, -- The Spiritcaller's Rage
+    [2111] = { 276540, 276539, 276538, 276541 }, -- The Spiritcaller's Storm
+    [2112] = { 273894, 273893, 273892, 273895 }, -- Grovekeeper Raiment
+    [2113] = { 273898, 273897, 273896, 273899 }, -- Grovekeeper Rage
+    [2114] = { 273886, 273885, 273884, 273887 }, -- Grovekeeper Eclipse
+    [2115] = { 273890, 273889, 273888, 273891 }, -- Grovekeeper Ferocity
+}
+local craftSlots = { 2, 4, 5, 6 }
+local setOf, craftFor, raidFor = {}, {}, {}
 local function index(set)
     for _, id in ipairs(set) do setOf[id] = set.id end
+    for i, craftID in ipairs(artisan[set.id] or {}) do
+        local raidID = set[craftSlots[i]]
+        setOf[craftID], craftFor[raidID], raidFor[craftID] = set.id, craftID, raidID
+    end
 end
 for _, sets in pairs(catalog) do
     index(sets.base)
@@ -180,6 +207,33 @@ local function sources(id)
     return drops
 end
 
+-- Add the other way to obtain the piece to the very same row. Its own item
+-- link and score still belong to the crafted version.
+local function attachCraft(entry, craft)
+    for _, d in ipairs(craft.drops) do
+        if d.craft then
+            entry.craftSource, entry.crafted = d, craft
+            entry.drops[#entry.drops + 1] = d
+            return true
+        end
+    end
+end
+
+-- In the ordinary finder only combine versions that passed its filters.
+-- With raids disabled, the craft keeps its own row, level and points.
+function Tiers.Group(list)
+    local raids, out = {}, {}
+    for _, e in ipairs(list) do
+        if craftFor[e.item.id] then raids[e.item.id] = e end
+    end
+    if not next(raids) then return list end
+    for _, e in ipairs(list) do
+        local raid = raids[raidFor[e.item.id]]
+        if not raid or not attachCraft(raid, e) then out[#out + 1] = e end
+    end
+    return out
+end
+
 local function piece(gear, set, tier, i, id)
     local slot = Rules.SLOT[(tier == 3 and raidSlots or slots)[i]]
     local worn = gear.worn[slot.inv[1]]
@@ -214,8 +268,13 @@ function Tiers.List(selected, upgrades, sort)
         local pieces, equipped = {}, 0
         for i, id in ipairs(set) do
             local e = piece(gear, set, tier, i, id)
+            local craftID = craftFor[id]
+            if craftID and #Source.ByItem(craftID) > 0 then
+                attachCraft(e, piece(gear, set, tier, i, craftID))
+            end
             pieces[i] = e
-            if e.equipped then equipped = equipped + 1 end
+            local worn = gear.worn[e.slot.inv[1]]
+            if e.equipped or (worn and worn.id == craftID) then equipped = equipped + 1 end
             if not selected or tier == selected then
                 if e.unclear then unknown = unknown + 1 end
                 if not upgrades or e.verdict == "UPGRADE" then list[#list + 1] = e end

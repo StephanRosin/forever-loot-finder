@@ -2033,6 +2033,43 @@ do
     check("tier tab: shows changes without a worn row", not win.worn:IsShown() and win.heads.points.text:GetText(), ns.L.COL_DELTA)
     W.OpenEntry(1)
     check("tier tab: unknown source leaves the map closed", ns.Panel.IsShown(), false)
+    -- One row for the raid token and its matching craft, with distinct stats.
+    local raidID, craftID = 280921, 273923
+    local original = Source.ByItem
+    local boss = { item = raidID, boss = "Tracker Stillwind", instance = "Mount Hyjal", raid = true }
+    local craft = { item = craftID, craft = true, instance = "Tailoring", skill = 300, spellID = 1292960,
+        reagents = { 274030, 14342, 14048, 14341 }, counts = { 3, 2, 16, 8 } }
+    M.items[craftID] = item("Treads of Conviction", 4, 60, 60, "INVTYPE_FEET", 4, 1, { [DMG] = 13 })
+    Source.ByItem = function(id)
+        if id == raidID then return { boss } end
+        if id == craftID then return { craft } end
+        return original(id)
+    end
+    W.Update()
+    local boots = W.Entries()[1]
+    check("tiers: combining the craft keeps 22 rows", #W.Entries(), 22)
+    check("tiers: raid first", boots.item.id, raidID)
+    check("tiers: matching craft", boots.drops[2].item, craftID)
+    check("tiers: separate craft points", boots.crafted.delta, 13)
+    check("tiers: boss and raid in the row", win.list.rows[1].where:GetText():find("Tracker Stillwind · Mount Hyjal", 1, true) ~= nil, true)
+    W.OpenEntry(1)
+    local panel = ns.Panel.Frame()
+    check("tiers: boss in panel", panel.who:GetText(), boss.boss)
+    check("tiers: materials visible", panel.mats:IsShown(), true)
+    check("tiers: correct spell", panel.spellID, craft.spellID)
+    check("tiers: three essence", panel.mats.rows[1].name:GetText():find("3× ", 1, true), 1)
+    check("tiers: runecloth bolts", panel.mats.rows[3].hit.id, 14048)
+    local onlyCraft = { item = ns.Items.Get(craftID), drops = { craft } }
+    local onlyRaid = { item = ns.Items.Get(raidID), drops = { boss } }
+    check("loot: combined results", #T.Group({ onlyCraft, onlyRaid }), 1)
+    check("loot: craft only stays available", T.Group({ onlyCraft })[1].item.id, craftID)
+    M.state.worn[8] = craftID
+    local withCraft, _, wornTotals = T.List(3)
+    check("tiers: equipped craft counts as a set piece", wornTotals[3].equipped, 3)
+    check("tiers: raid upgrade over its craft", ids(withCraft)[raidID].delta, 36 - 13)
+    check("tiers: equipped craft is marked", ids(withCraft)[raidID].crafted.equipped, true)
+    M.state.worn[8], Source.ByItem, M.items[craftID] = nil, original, nil
+    W.Update()
     click(win.tiers.picks[4])
     check("tier tab: select T1", #W.Entries(), 6)
     click(win.tiers.upgrades)

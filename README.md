@@ -21,6 +21,11 @@ in points for equipping the full set, keeping any pieces you already wear and le
 T1 has six pieces, so your wrists and belt stay equipped. Each row shows one independent swap against worn gear.
 Items in bags and the regular loot filters have no effect here. Pick a tier or use **Upgrades only** to narrow the list.
 
+Each row shows the boss and instance or the quest. For T1 shoulders, hands, legs and feet, the raid token
+and the matching craft share a row. The headline score and full set use raid stats. Open the row to see the
+crafted item's own comparison, recipe unlock and materials. When only crafting is selected in the regular
+finder, the crafted item's stats and level appear directly in the list.
+
 Both comparisons include known stat bonuses gained or lost and use the same hit limits as the finder when
 dynamic weights are on. Special effects without a stat value are outside the score. A missing total means the
 client has not supplied the stats for every piece. The class and role variants in `Tiers.lua` use the Forever

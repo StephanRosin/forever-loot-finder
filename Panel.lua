@@ -112,18 +112,19 @@ local function build(parent)
     panel.whoDetail:SetPoint("TOPRIGHT", panel.who, "BOTTOMRIGHT", 0, -3)
     panel.whoDetail:SetWordWrap(true)
 
+    panel.craftTitle = UI.Text(panel, 13, "title")
+    panel.craftTitle:SetPoint("TOPLEFT", panel.whoDetail, "BOTTOMLEFT", 0, -12)
+    panel.craftTitle:SetPoint("TOPRIGHT", panel.whoDetail, "BOTTOMRIGHT", 0, -12)
+
     -- "Track recipe": Blizzard's recipe tracking, shown by its objective tracker
     -- and by Forever Quest Log (the crafted item as heading, reagents as objectives).
     panel.track = UI.Chip(panel, function() return L.TRACK_RECIPE end,
         function() return Panel.IsTracked(panel.spellID) end,
         function(on) C_TradeSkillUI.SetRecipeTracked(panel.spellID, on, false) end)
-    panel.track:SetPoint("RIGHT", panel.who, "RIGHT", 0, 0)
     panel.track:Hide()
 
     -- A craft's reagents: a table (count and name, price each, line total), the sum, hints.
     local mats = CreateFrame("Frame", nil, panel)
-    mats:SetPoint("TOPLEFT", panel.who, "BOTTOMLEFT", 0, -8)
-    mats:SetPoint("TOPRIGHT", panel.who, "BOTTOMRIGHT", 0, -8)
     mats.rows = {}
     mats.headName, mats.headEach, mats.headSum = UI.Text(mats, 10, "muted"), UI.Text(mats, 10, "muted"), UI.Text(mats, 10, "muted")
     mats.rule = UI.fill(mats, "ARTWORK")
@@ -228,7 +229,8 @@ function Panel.RecipeText(spellID, made)
     local vendors = 0
     for _, s in ipairs(ns.RECIPE_SOURCES[recipe] or {}) do
         local kind, name, zone, faction = s[1], s[2], s[3], s[4]
-        zone = zone > 0 and C_Map.GetAreaInfo(zone) or nil
+        zone = zone > 0 and C_Map.GetAreaInfo and C_Map.GetAreaInfo(zone) or nil
+        if zone == "" then zone = nil end
         local skip = kind == "VENDOR" and faction and faction ~= 3 and faction ~= mine
         if kind == "VENDOR" and not skip then
             vendors = vendors + 1
@@ -277,10 +279,22 @@ function Panel.Show(parent, entry, onClose)
     local above = artName and art or drop.craft and panel.recipe or (drop.world or drop.rep) and panel.location or panel.entrance
     panel.who:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -12)
     panel.who:SetPoint("TOPRIGHT", above, "BOTTOMRIGHT", 0, -12)
-    panel.mats:SetShown(drop.craft == true)
+    -- For a raid piece with a recipe, keep the map and boss above the materials.
+    local extra = not drop.craft and entry.craftSource or nil
+    local craft = extra or (drop.craft and drop)
+    local heading = extra and panel.craftTitle or panel.who
+    panel.craftTitle:SetShown(extra ~= nil)
+    if extra then panel.craftTitle:SetText(L.CRAFT_NAME:format(extra.instance, extra.skill or 0)) end
+    panel.track:ClearAllPoints()
+    panel.track:SetPoint("RIGHT", heading, "RIGHT", 0, 0)
+    panel.mats:ClearAllPoints()
+    panel.mats:SetPoint("TOPLEFT", heading, "BOTTOMLEFT", 0, -8)
+    panel.mats:SetPoint("TOPRIGHT", heading, "BOTTOMRIGHT", 0, -8)
+    panel.mats:SetShown(craft and true or false)
+    if craft then Panel.ShowMats(craft) end
     panel.recipe:SetText(drop.craft and Panel.RecipeText(drop.spellID, drop.item) or "")
     panel.recipe:SetShown(drop.craft == true)
-    panel.spellID = drop.craft and drop.spellID
+    panel.spellID = craft and craft.spellID
     panel.track:SetShown(Panel.CanTrack(panel.spellID))
     ns.Window.UI.paintChip(panel.track)
     if drop.craft then
@@ -289,7 +303,6 @@ function Panel.Show(parent, entry, onClose)
         panel.entrance:SetText("")
         panel.who:SetText(L.REAGENTS)
         panel.whoDetail:SetText("")
-        Panel.ShowMats(drop)
         model:Hide()
     elseif drop.world then
         -- No one to kill for it: what it costs in the auction house (every item of the last scan is kept).
@@ -317,18 +330,22 @@ function Panel.Show(parent, entry, onClose)
         panel.who:SetText(drop.boss)
         local rate = drop.rate and L.DROP_RATE:format(ns.Window.RateLabel(drop.rate, drop.chest)) or ""
         panel.whoDetail:SetText(drop.chest and (L.RAID_CHEST:format(drop.chest) .. "\n" .. rate) or rate)
-        local display = ns.Source.Display(drop.npcID)
-        model:Show()
-        if model.ClearModel then model:ClearModel() end
-        if display then
-            model:SetDisplayInfo(display)
-        elseif drop.npcID then
-            model:SetCreature(drop.npcID)
-        else
+        if extra then
             model:Hide()
+        else
+            local display = ns.Source.Display(drop.npcID)
+            model:Show()
+            if model.ClearModel then model:ClearModel() end
+            if display then
+                model:SetDisplayInfo(display)
+            elseif drop.npcID then
+                model:SetCreature(drop.npcID)
+            else
+                model:Hide()
+            end
+            model.facing = 0
+            model:SetFacing(0)
         end
-        model.facing = 0
-        model:SetFacing(0)
     end
     panel:Show()
 end
