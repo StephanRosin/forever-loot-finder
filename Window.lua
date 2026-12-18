@@ -487,7 +487,7 @@ local function statText(entry)
     if p and p.main and r.main and r.main > 0 then return L["VALUE_" .. p.main]:format(r.main) end
     -- No own stat: the two that weigh most (no role, a global search hit: the biggest).
     local best = {}
-    for k, v in pairs(entry.item.stats) do
+    for k, v in pairs(entry.enchants and entry.stats or entry.item.stats) do
         local w = (p and (p.weights[k] or 0) or 1) * v
         if w > 0 then best[#best + 1] = { k = k, v = v, w = w } end
     end
@@ -574,8 +574,9 @@ local function newRow(parent)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetHyperlink(e.item.link or ("item:" .. e.item.id))
         -- What it gives or takes against the worn one, stat by stat.
+        local worn
         if e.slot and e.item.loaded and not searching() and ownClass() then
-            local worn = e.against
+            worn = e.against
             if e.chartDelta then worn = e.chartAgainst
             elseif e.delta == nil or tiers() then
                 worn = Filter.Against(e.slot, not tiers() and state.slot and state.invSlot or nil, next(roles()), currentClass(), e.item)
@@ -587,15 +588,21 @@ local function newRow(parent)
                 local name = ns.Tiers.DisplayName(worn.id, worn.name) or "?"
                 local origin = worn.bag and L.COMPARE_BAG or L.COMPARE_WORN
                 GameTooltip:AddLine(L.COMPARE_WITH:format(origin:format(name)), 1, 0.82, 0)
-                local diff = Filter.Diff(e.item, worn)
+                if worn.hands and worn.enchants and e.pointsRole then
+                    local total = Rules.Points(e.pointsRole, worn.stats, currentClass())
+                    GameTooltip:AddLine(L.ENCHANT_PAIR:format(total), 1, 0.82, 0)
+                end
+                local diff = Filter.Diff(e.enchants and e or e.item, worn)
                 for _, d in ipairs(diff) do
                     local up = d.delta > 0
-                    GameTooltip:AddLine(("%+d %s"):format(d.delta, L["STAT_" .. d.key]), up and 0.3 or 1, up and 0.9 or 0.35,
-                        up and 0.4 or 0.3)
+                    local value = ("%+.1f"):format(d.delta):gsub("%.0$", "")
+                    GameTooltip:AddLine(value .. " " .. L["STAT_" .. d.key], up and 0.3 or 1,
+                        up and 0.9 or 0.35, up and 0.4 or 0.3)
                 end
                 if #diff == 0 then GameTooltip:AddLine(L.COMPARE_SAME, 0.7, 0.7, 0.7) end
             end
         end
+        ns.Enchants.Tooltip(GameTooltip, e, worn)
         -- Where the points come from.
         if e.points and e.item.stats then
             local parts = {}
@@ -811,6 +818,7 @@ local function buildWorn()
         if not self.link then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetHyperlink(self.link)
+        ns.Enchants.Tooltip(GameTooltip, nil, self.compared)
         GameTooltip:Show()
     end)
     w:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1175,10 +1183,13 @@ local function paintWorn()
     w.ilvl:SetText(item and item.ilvl and tostring(item.ilvl) or "")
     -- Its points for the best of the picked roles: what the list's differences start from.
     local best
+    w.compared = nil
     if item and item.stats then
         for role in pairs(roles()) do
             local fits, pts = Rules.ForRole(role, item.stats, currentClass())
-            if fits and (not best or pts > best) then best = pts end
+            local projected = ns.Enchants.Project(item, role, currentClass())
+            if projected.enchants then pts = Rules.Points(role, projected.stats, currentClass()) end
+            if fits and (not best or pts > best) then best, w.compared = pts, projected end
         end
     end
     w.points:SetText(best and tostring(math.floor(best + 0.5)) or "")
@@ -1428,7 +1439,7 @@ Settings.OnChange(function(key)
     end
     if not frame then return end
     if key == "roles" or key:find("^filter") or key == "sort" then Window.Relayout()
-    elseif (key == "weights" or key == "dynamic") and Window.IsShown() then Window.Update() end
+    elseif (key == "weights" or key == "dynamic" or key == "weaponEnchants") and Window.IsShown() then Window.Update() end
 end)
 
 Items.OnLoaded(function() if Window.IsShown() then Window.Update() end end)

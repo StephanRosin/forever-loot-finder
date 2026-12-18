@@ -1521,6 +1521,8 @@ end
 check("two-hander: not for a warrior tank", tank2h("WARRIOR"), nil)
 check("two-hander: for a bear", tank2h("DRUID") ~= nil, true)
 -- Caster weapons: a staff against mace + orb, a mace beside a worn staff.
+check("weapon enchants default on", Settings.Get("weaponEnchants"), true)
+Settings.Set("weaponEnchants", false)   -- baseline with the actual items only
 M.items[210] = item("Healing Mace", 3, 60, 55, "INVTYPE_WEAPON", 2, 4, { [HEAL] = 30 })
 M.items[211] = item("Healing Orb", 3, 60, 55, "INVTYPE_HOLDABLE", 4, 0, { [HEAL] = 20 })
 M.items[212] = item("Healing Staff", 4, 62, 55, "INVTYPE_2HWEAPON", 2, 10, { [HEAL] = 45 })
@@ -1556,6 +1558,7 @@ local w = run({ class = "PRIEST", roles = { HEAL = true }, slot = "MAINHAND", be
 local sorted = true
 for i = 2, #w do if (w[i].delta or -1e9) > (w[i - 1].delta or -1e9) then sorted = false end end
 check("points sort in a slot: by the difference shown", sorted and #w > 1, true)
+Settings.Set("weaponEnchants", true)
 M.state.worn = {}
 check("dodge item: not for a druid's melee DPS", (Rules.ForRole("MELEE", Rules.Stats({ ITEM_MOD_AGILITY_SHORT = 10,
     ITEM_MOD_DODGE_RATING_SHORT = 12 }), "DRUID")), false)
@@ -1800,6 +1803,9 @@ do
     ns.CharDB().spec, M.state.class = oldSpec, "PRIEST"
     Rules.ReadChar()
 end
+
+section("Weapon enchants")
+assert(loadfile("enchants.lua"))(ns, M, item, check)
 
 -- An item without stats is read again at most every Items.RETRY seconds (each read made the
 -- client answer and each answer rebuilt the list: a loop in game).

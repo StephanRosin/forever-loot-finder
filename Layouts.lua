@@ -367,9 +367,9 @@ local function showStat(line, d, item, worn, compare)
     line.oldBar:SetShown(compare)
     line.diff:SetShown(compare)
     line.key:SetText(L["STAT_" .. d.key])
-    line.old:SetText(("%g"):format(a))
-    line.new:SetText(("%g"):format(b))
-    line.diff:SetText(("%+g"):format(d.delta))
+    line.old:SetText((("%.1f"):format(a):gsub("%.0$", "")))
+    line.new:SetText((("%.1f"):format(b):gsub("%.0$", "")))
+    line.diff:SetText((("%+.1f"):format(d.delta):gsub("%.0$", "")))
     line.diff:SetTextColor(unpack(color))
     line.oldBar:SetWidth(math.max(1, math.abs(a) * scale))
     line.newBar:SetWidth(math.max(1, math.abs(b) * scale))
@@ -380,7 +380,10 @@ end
 local function renderStats(f, entry, nameY)
     local side = f.side
     local worn = comparison(f, entry)
-    local diff = entry.item.loaded and (not worn or worn.loaded) and Filter.Diff(entry.item, worn) or {}
+    local diff, new, old = {}
+    if entry.item.loaded and (not worn or worn.loaded) then
+        diff, new, old = Filter.Preview(entry, worn, f.view.class or select(2, UnitClass("player")))
+    end
     local ref = ""
     if worn then
         local title = ns.Tiers.DisplayName(worn.id, worn.name) or L.LOADING
@@ -402,7 +405,7 @@ local function renderStats(f, entry, nameY)
         line:SetShown(d ~= nil and i <= n)
         if d and i <= n then
             place(line, side, 14, start + (i - 1) * 25)
-            showStat(line, d, entry.item, worn, f.compare and entry.slot ~= nil)
+            showStat(line, d, new, old, f.compare and entry.slot ~= nil)
         end
     end
     place(side.more, side, 14, start + n * 25)

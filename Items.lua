@@ -81,8 +81,15 @@ local function effects(id)
     local get = C_TooltipInfo and C_TooltipInfo.GetItemByID
     local ok, data = false, nil
     if get then ok, data = pcall(get, id) end
-    local list, classes, skill = {}, nil, nil
+    local list, classes, skill, speed = {}
     for _, line in ipairs(ok and data and data.lines or {}) do
+        -- The weapon damage line has the localized swing time on the right.
+        local right = line.rightText
+        if type(right) == "string" and not speed then
+            local seconds = right:match("(%d+[.,]%d+)")
+            local value = seconds and tonumber((seconds:gsub(",", ".")))
+            if value and value > 0 then speed = value end
+        end
         local text = line.leftText
         if type(text) == "string" then
             classes = classes or classesOf(text)
@@ -99,7 +106,7 @@ local function effects(id)
             end
         end
     end
-    return list, classes, skill
+    return list, classes, skill, speed
 end
 
 -- How long an asked-for item may take before it counts as "no data".
@@ -142,7 +149,7 @@ function Items.Full(item)
         if ns.Rules.HasStats(item.stats, item.onUse) then
             item.effects = {}
         else
-            item.effects, item.classes, item.skill = effects(item.id)
+            item.effects, item.classes, item.skill, item.speed = effects(item.id)
             item.classesRead = true
         end
         item.loaded = true
@@ -154,12 +161,22 @@ function Items.Get(id) return Items.Full(Items.Instant(id)) end
 
 -- Whether a loaded item is for the class ("Classes:" on its tooltip). The
 -- tooltip is read once, and only for items the filter still keeps.
-function Items.ForClass(item, class)
+local function readTooltip(item)
     if not item.classesRead then
         local _
-        _, item.classes, item.skill = effects(item.id)
+        _, item.classes, item.skill, item.speed = effects(item.id)
         item.classesRead = true
     end
+end
+
+function Items.WeaponSpeed(item)
+    local base = cache[item.id] or item
+    readTooltip(base)
+    return base.speed
+end
+
+function Items.ForClass(item, class)
+    readTooltip(item)
     return item.classes == nil or item.classes[class] == true
 end
 
@@ -202,7 +219,8 @@ local function owned(link, invSlot)
     -- The worn link may carry an enchant: its stats as worn.
     if item and item.loaded then
         -- A one-hander worn in the off hand (17) counts its DPS as an off hand's.
-        local worn = setmetatable({ link = link, stats = ns.Rules.HandDps((stats(link, item.id)), item.equipLoc, invSlot == 17) },
+        local clean = ns.Enchants.BaseLink(item, link)
+        local worn = setmetatable({ link = link, stats = ns.Rules.HandDps((stats(clean, item.id)), item.equipLoc, invSlot == 17) },
             { __index = item })
         ns.Rules.AddUse(id, worn.stats)
         return worn

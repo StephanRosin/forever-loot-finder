@@ -133,6 +133,7 @@ local function rowTooltip(row)
     else
         GameTooltip:AddLine(L.DUNGEON_TIP_ALT, ALT_COLOR[1], ALT_COLOR[2], ALT_COLOR[3], true)
     end
+    ns.Enchants.Tooltip(GameTooltip, e, e.against)
     GameTooltip:AddLine(L.DUNGEON_TIP_CLICK, 0.6, 0.6, 0.6)
     GameTooltip:AddLine(L.CLICK_HINT, 0.6, 0.6, 0.6)
     GameTooltip:Show()

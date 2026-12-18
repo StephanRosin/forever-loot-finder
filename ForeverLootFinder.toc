@@ -26,6 +26,7 @@ Corners.lua
 Border.lua
 ThemeArt.lua
 Rules.lua
+Enchants.lua
 Items.lua
 Prices.lua
 Recipes.lua

@@ -50,8 +50,9 @@ local function weakest(role, wornList, class)
     if (wornList.empty and not need) or (need and #wornList < need) then return 0, 0, false, nil end
     local scored, unclear = {}, false
     for _, worn in ipairs(wornList) do
-        local p, m, effectOnly = wornFor(role, worn, class)
-        if effectOnly then unclear = true else scored[#scored + 1] = { p = p, m = m, item = worn } end
+        local projected = ns.Enchants.Project(worn, role, class)
+        local p, m, effectOnly = wornFor(role, projected, class)
+        if effectOnly then unclear = true else scored[#scored + 1] = { p = p, m = m, item = projected } end
     end
     table.sort(scored, function(a, b) return a.p > b.p end)
     local pick = scored[need or #scored] or scored[#scored]
@@ -71,7 +72,7 @@ local function bothHands(mainList, offList)
     for _, w in ipairs({ a, b }) do
         for k, v in pairs(w.stats or {}) do stats[k] = (stats[k] or 0) + v end
     end
-    return { { id = a.id, loaded = true, quality = a.quality, name = (a.name or "?") .. " + " .. (b.name or "?"), stats = stats } }
+    return { { id = a.id, loaded = true, hands = { a, b }, quality = a.quality, name = (a.name or "?") .. " + " .. (b.name or "?"), stats = stats } }
 end
 Filter.BothHands = bothHands
 
@@ -123,6 +124,36 @@ function Filter.Diff(item, worn)
         if math.abs(d) >= 0.5 then list[#list + 1] = { key = k, delta = d } end
     end
     return list
+end
+
+-- Only three bars fit in the preview. For weapons, show the largest
+-- contributions to the change, combining school damage as the spec does.
+-- The tooltip still gives every stat separately.
+function Filter.Preview(entry, worn, class)
+    if not entry.enchants then return Filter.Diff(entry.item, worn), entry.item, worn end
+    local role, room = entry.pointsRole, entry.pointsRoom
+    local impact = {}
+    local function values(stats, sign)
+        for _, part in ipairs(Rules.PointParts(role, stats, class, room)) do
+            impact[part[1]] = (impact[part[1]] or 0) + sign * part[2]
+        end
+        if Rules.Profile(class, role).main ~= "SPELLDMG" then return { stats = stats } end
+        local _, main = Rules.Points(role, stats, class, room)
+        local copy = { SPELLDMG = main }
+        for k, v in pairs(stats) do
+            if k ~= "SPELLDMG" and not Rules.SCHOOL_OF[k] then copy[k] = v end
+        end
+        return { stats = copy }
+    end
+    local new = values(entry.stats, 1)
+    local old = worn and values(worn.stats, -1)
+    local diff = Filter.Diff(new, old)
+    table.sort(diff, function(a, b)
+        local x, y = math.abs(impact[a.key] or 0), math.abs(impact[b.key] or 0)
+        if x == y then return a.key < b.key end
+        return x > y
+    end)
+    return diff, new, old
 end
 
 function Filter.Verdict(points, main, wornPoints, wornMain)
@@ -216,13 +247,19 @@ local function evaluate(item, o, slot, chart)
                 -- Tanks need hit too: on request hit items count (points > 0: nothing excluded).
                 local hit = role == "TANK" and o.tankHit and (stats.HIT or 0) > 0
                 if hit then fits, entry.hit = fits or points > 0, stats.HIT end
-                if fits then entry.roles[#entry.roles + 1] = { role = role, points = points, main = main, room = room } end
+                -- An enchant may improve a weapon, never make it fit another role.
+                if fits then
+                    local projected = ns.Enchants.Project(item, role, o.class, stats)
+                    if projected.enchants then points, main = Rules.Points(role, projected.stats, o.class, room) end
+                    entry.roles[#entry.roles + 1] = { role = role, points = points, main = main, room = room }
+                    if not entry.points or points > entry.points then
+                        entry.points, entry.pointsRole, entry.pointsRoom = points, role, room
+                        entry.stats, entry.enchants = projected.enchants and projected.stats or stats, projected.enchants
+                    end
+                end
             end
         end
         if #entry.roles == 0 then return nil end
-        for _, r in ipairs(entry.roles) do
-            if not entry.points or r.points > entry.points then entry.points, entry.pointsRole, entry.pointsRoom = r.points, r.role, r.room end
-        end
     end
     if not o.better and not chart then return entry end
     -- The chart can show the best upgrade without hiding weaker gear or changing

@@ -37,6 +37,7 @@ Settings.DEFAULTS = {
     dungeonAlternatives = false,
     advanced = false,           -- options: the page with the point weights
     dynamic = true,             -- apply the player hit cap (Rules.ReadChar)
+    weaponEnchants = true,    -- compare weapons with the best enchant for the selected spec
 }
 
 Settings.RANGES = {
