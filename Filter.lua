@@ -255,7 +255,7 @@ local function evaluate(item, o, slot)
     return entry
 end
 
-local function compare(sort)
+function Filter.Compare(sort)
     return function(a, b)
         local ia, ib = a.item, b.item
         local la, lb = ia.ilvl or -1, ib.ilvl or -1
@@ -387,7 +387,7 @@ function Filter.Run(o)
         end
     end
     local sortStart = debugprofilestop and debugprofilestop() or 0
-    table.sort(list, compare(Filter.SortFor(o.sort, o.slot)))
+    table.sort(list, Filter.Compare(Filter.SortFor(o.sort, o.slot)))
     Filter.perf = { sort = (debugprofilestop and debugprofilestop() or 0) - sortStart, items = #ns.Source.Drops() }
     return list, unknown
 end

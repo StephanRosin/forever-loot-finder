@@ -14,6 +14,18 @@ on the auction house). Hovering a row shows what it gives or
 takes against the worn item, stat by stat. Styled like the other Forever addons, registered with Forever Themes.
 English and German.
 
+## Tier sets
+
+The **Tier sets** tab compares T0, T0.5 and T1 for your character's selected spec. Each total shows the change
+in points for equipping the full set, keeping any pieces you already wear and leaving other slots alone.
+T1 has six pieces, so your wrists and belt stay equipped. Each row shows one independent swap against worn gear.
+Items in bags and the regular loot filters have no effect here. Pick a tier or use **Upgrades only** to narrow the list.
+
+Both comparisons include known stat bonuses gained or lost and use the same hit limits as the finder when
+dynamic weights are on. Special effects without a stat value are outside the score. A missing total means the
+client has not supplied the stats for every piece. The class and role variants in `Tiers.lua` use the Forever
+item and set IDs from WoWSims and DungeonJournal.
+
 ## Data
 
 The addon reads loot tables while playing and supplements them with the snapshots below.

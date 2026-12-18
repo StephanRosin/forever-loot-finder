@@ -384,6 +384,15 @@ L.NEWS_TEXT = "Neues Theme: Klassisch 2.0, im goldenen Stil der neuen Optionsfen
 L.NEWS_TRY = "Ausprobieren"
 
 -- Einkaufsliste
+L.TAB_TIERS = "Tiersets"
+L.TIERS_ALL = "Alle"
+L.TIERS_UPGRADES = "Nur Upgrades"
+L.TIERS_FULL = "Setwechsel %s Pkt. · %d/%d angelegt"
+L.TIERS_PIECES = "Einzelteile im Vergleich zur angelegten Ausrüstung"
+L.TIERS_EQUIPPED = "Angelegt"
+L.TIERS_WEAKER = "Schwächer"
+L.TIERS_UNKNOWN = "Quelle unbekannt"
+L.TIERS_FOOT = "Der Vergleich berücksichtigt bekannte Attributboni. Spezialeffekte können den tatsächlichen Nutzen verändern."
 L.TAB_LOOT = "Beute"
 L.TAB_SHOP = "Einkaufsliste"
 L.TAB_SHOP_COUNT = "Einkaufsliste %d/%d"

@@ -406,6 +406,15 @@ L.NEWS_TEXT = "New theme: Classic 2.0 – the golden look of the new options win
 L.NEWS_TRY = "Try it"
 
 -- Shopping list
+L.TAB_TIERS = "Tier sets"
+L.TIERS_ALL = "All"
+L.TIERS_UPGRADES = "Upgrades only"
+L.TIERS_FULL = "Full set %s pts · %d/%d equipped"
+L.TIERS_PIECES = "Individual pieces compared with equipped gear"
+L.TIERS_EQUIPPED = "Equipped"
+L.TIERS_WEAKER = "Weaker"
+L.TIERS_UNKNOWN = "Source unknown"
+L.TIERS_FOOT = "Includes known stat bonuses. Special effects can change the actual value of a set."
 L.TAB_LOOT = "Loot"
 L.TAB_SHOP = "Shopping list"
 L.TAB_SHOP_COUNT = "Shopping list %d/%d"

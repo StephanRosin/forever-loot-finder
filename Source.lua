@@ -720,7 +720,7 @@ function Source.SetOf(itemID)
             for _, id in ipairs(data[1]) do setOfItem[id] = set end
         end
     end
-    return setOfItem[itemID]
+    return setOfItem[itemID] or ns.Tiers.SetOf(itemID)
 end
 function Source.SetBonuses(setID)
     Source.SetOf(0)

@@ -1468,6 +1468,8 @@ do
     heads = helmets()
     check("shadow: only 1% left, Shawl wins even with set", heads[1].item.id, shawl)
     check("shadow: item and set use one cap", near(heads[2].points, 44.68), true)
+    local tierCrown = ids(ns.Tiers.List(3))[crown]
+    check("tiers: single item and bonus share the cap", near(tierCrown.delta, 44.68), true)
     hitBonus = 12
     heads = helmets()
     check("shadow: at cap only damage and intellect count", near(heads[2].points, 32.68), true)
@@ -1953,6 +1955,102 @@ do
     check("expanded: the list again", win.list:IsShown() and win.specs[1]:IsShown() and win:GetHeight() == openH, true)
     enter(nil)
     ns.DB().dungeonWindow = nil
+end
+
+section("Tier sets")
+do
+    local T, W = ns.Tiers, ns.Window
+    local oldSpec, oldClass, oldWorn, oldCarried = ns.CharDB().spec, M.state.class, M.state.worn, M.state.carried
+    local seen, count, specs = {}, 0, 0
+    for class, choices in pairs(Rules.SPECS) do
+        for _, spec in ipairs(choices) do
+            specs = specs + 1
+            local sets = T.Sets(class, spec.role)
+            local ok = #sets[1] == 8 and #sets[2] == 8 and #sets[3] == 6
+            for _, set in ipairs(sets) do
+                for _, id in ipairs(set) do
+                    ok = ok and Source.SetOf(id) == set.id
+                    if not seen[id] then count, seen[id] = count + 1, true end
+                end
+            end
+            check("sets: all slots mapped for " .. class .. "/" .. spec.id, ok, true)
+        end
+    end
+    check("all specs covered", specs, 31)
+    check("all distinct tier pieces", count, 324)
+    check("T0.5: healer and caster share bonuses", Source.SetOf(226947), Source.SetOf(226957))
+    check("T1: healer and caster have separate bonuses", Source.SetOf(280918) ~= Source.SetOf(280924), true)
+    M.state.class, ns.CharDB().spec, M.state.worn, M.state.carried = "PRIEST", "SHADOW", {}, { 280924 }
+    local locations = { "HEAD", "SHOULDER", "ROBE", "WRIST", "HAND", "WAIST", "LEGS", "FEET" }
+    local saved = {}
+    local sets = T.Sets("PRIEST", "CASTER")
+    for tier, set in ipairs(sets) do
+        for i, id in ipairs(set) do
+            saved[id] = M.items[id] or false
+            local pos = tier == 3 and ({ 1, 2, 3, 5, 7, 8 })[i] or i
+            M.items[id] = item(set.name .. " " .. i, 4, 60 + tier, 60, "INVTYPE_" .. locations[pos], 4, 1,
+                { [DMG] = tier * 10 + i })
+        end
+    end
+    ns.Items.Reset()
+    local list, missing, totals = T.List()
+    check("sets: all slots independent of source filters", #list, 22)
+    check("sets: loaded", missing, 0)
+    check("sets: carried items do not replace equipped items", ids(list)[280924].delta, 31)
+    check("sets: T0 full set includes three-piece bonus once", totals[1].delta, 116 + 18 + 0.08)
+    check("sets: T0.5 includes six-piece bonus once", totals[2].delta, 196 + 23 + 0.08)
+    check("sets: T1 adds its two-piece hit once", math.floor(totals[3].delta + 0.5), 201 + 12)
+    check("sets: T1 hands", ids(list)[280920].slot.key, "HANDS")
+    GetCombatRatingBonus = function(cr) return cr == 8 and 17 or 0 end
+    local _, _, capped = T.List()
+    check("sets: T1 bonus at the cap", capped[3].delta, 201)
+    GetCombatRatingBonus = nil
+    M.state.worn = { [1] = 280924, [3] = 280923, [5] = 16690, [9] = 16697, [6] = 16696 }
+    list, missing, totals = T.List()
+    check("sets: keep equipped rows", ids(list)[280924].delta, 0)
+    check("sets: equipped count", totals[3].equipped, 2)
+    check("sets: T1 replacement loses T0 bonus, keeps wrists and waist", totals[3].delta, 33 + 34 + 35 + 36 - 13 - 18)
+    check("sets: ranking compares gains, not raw stats", list[1].item.id, 280921)
+    check("sets: T0.5 head loses the old hit bonus", math.floor(ids(list)[226957].delta + 0.5), 21 - 31 - 12)
+    check("sets: chest gain below upgrade margin", ids(list)[280919].verdict, "ALT")
+    check("sets: only T1 upgrades", #T.List(3, true), 3)
+    check("sets: only T0.5", #T.List(2), 8)
+    M.items[226957].uncached = true
+    ns.Items.Reset()
+    list, missing, totals = T.List()
+    check("sets: missing item counted", missing, 1)
+    check("sets: no partial set total", totals[2].delta, nil)
+    check("sets: no fake zero on missing item", list[#list].delta, nil)
+    M.items[226957].uncached = nil
+    ns.Items.Reset()
+
+    local function click(b) b:GetScript("OnClick")(b, "LeftButton") end
+    W.OpenSlot("HEAD", 1)
+    local win = W.Frame()
+    local sort = Settings.Get("sort")
+    click(win.tabs.tiers)
+    check("tier tab: ignores previous slot", #W.Entries(), 22)
+    check("tier tab: shows changes without a worn row", not win.worn:IsShown() and win.heads.points.text:GetText(), ns.L.COL_DELTA)
+    W.OpenEntry(1)
+    check("tier tab: unknown source leaves the map closed", ns.Panel.IsShown(), false)
+    click(win.tiers.picks[4])
+    check("tier tab: select T1", #W.Entries(), 6)
+    click(win.tiers.upgrades)
+    check("tier tab: upgrades filter", #W.Entries(), 3)
+    click(win.heads.ilvl)
+    check("tier tab: separate sort", Settings.Get("sort"), sort)
+    click(win.tiers.upgrades)
+    Settings.SetSpec("HOLY")
+    check("tier tab: holy switches to healer gear", ids(W.Entries())[280918] ~= nil, true)
+    click(win.tabs.loot)
+    check("tier tab: restores slot", W.State().slot, "HEAD")
+    click(win.tabs.tiers)
+    W.OpenSlot("HANDS", 10)
+    check("tier tab: character window opens loot", W.State().tab, "loot")
+    W.Frame():Hide()
+    for id, original in pairs(saved) do M.items[id] = original or nil end
+    ns.Items.Reset()
+    ns.CharDB().spec, M.state.class, M.state.worn, M.state.carried = oldSpec, oldClass, oldWorn, oldCarried
 end
 
 print(("%d passed, %d failed"):format(pass, fail))
