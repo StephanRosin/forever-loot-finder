@@ -21,27 +21,21 @@ Typing a name searches all items, pauses the slot and filters and shows absolute
 search to restore the previous comparison. Use the arrow on Dungeons or Raids to choose instances. Styled like the other Forever addons, registered with Forever Themes.
 English and German.
 
-## Layouts
+## Slot overview
 
-Open the **Layout** menu next to the window title to switch views. Your choice is saved for the account.
-All views share the search, filters, sorting, item details, tier sets and shopping list.
+Choose your class and spec above the portrait. Each of the 31 specs has its own artwork.
+The bars around the portrait show the biggest point gain for each of the 15 equipment slots.
+Click a slot or its bar to filter the list. Click **All slots** to clear that selection.
 
-- **Original** keeps the compact window and is the default.
-- **Shadow** places the class and spec selectors above the portrait and 15 equipment slots around it.
-  Each of the 31 specs has its own portrait.
-  Click a slot or its bar to filter the list. Opening an item keeps the
-  bars and comparison visible and puts its source inside the window. Colours follow your theme.
-- **Loot Atlas** lets you isolate a source on the map. Click the same marker again for all source types.
-  The source buttons still support combinations and instance selections.
-- **Prism** displays the same upgrade bars above the slots. Click a bar to focus on that slot.
+An asterisk marks an alternative, such as gloves that trade some spell damage for enough hit
+to score higher. **Upgrades only** excludes alternatives. During a global search or when viewing
+another class, bars show absolute scores.
 
-Shadow and Prism show the highest positive point gain per slot. An asterisk marks an alternative,
-such as an item that loses spell damage but gains enough hit to score higher. **Upgrades only**
-excludes alternatives. Selecting a slot or opening an item keeps every bar visible. During a global
-search or when viewing another class, the bars show absolute scores. Both layouts keep a fixed width.
-In the three wider layouts, hover to preview an item and click to keep its details open. In Prism,
-the details take the place of the preview. **Dungeon upgrades** near the loot filters opens a separate
-window for dungeon and raid upgrades.
+Hover over an item to compare its stats below the portrait. Click to keep the comparison visible
+and open the full details to the right of the list. The window stays the same width.
+**Dungeon upgrades** beside the search box opens a separate window for dungeon and raid upgrades.
+
+Restart WoW after updating to 1.30.0 so the game can load the new portraits.
 
 ## Tier sets
 

@@ -10,7 +10,6 @@ local Settings = {}
 ns.Settings = Settings
 
 Settings.DEFAULTS = {
-    layout = "COMPACT",        -- independent of the shared Forever theme
     theme = "CLASSIC",          -- Themes.lua; switched only through Themes.Switch
     minimapShow = true, minimapAngle = 200,
     -- The search buttons on the character window's slots (CharButtons.lua).

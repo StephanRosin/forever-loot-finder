@@ -910,18 +910,10 @@ check("warrior: best armour chip", ns.Window.Frame().armorChip:IsShown(), true)
 ns.Window.State().class = nil
 ns.Window.Relayout()
 
-section("Finder layouts")
+section("Slot overview and item comparison")
 do
     local W, f = ns.Window, ns.Window.Frame()
     local function click(b) b:GetScript("OnClick")(b, "LeftButton") end
-    local function selectLayout(key)
-        click(f.layoutToggle)
-        check("layout picker opens", f.layoutMenu:IsShown(), true)
-        click(f.layoutMenu.items[key])
-        check("layout picker closes", f.layoutMenu:IsShown(), false)
-        check("layout applied", f.layout, key)
-        check("layout saved", Settings.Get("layout"), key)
-    end
     local function snapshot()
         local keys = {}
         for _, e in ipairs(W.Entries()) do
@@ -931,29 +923,26 @@ do
     end
     local baseline = snapshot()
     local width, originalTop = f:GetWidth(), f.listTop
-    local oldFilters = {}
-    for k in pairs(Settings.DEFAULTS) do
-        if k:find("^filter") then oldFilters[k] = Settings.Get(k) end
+    check("picker removed", f.layoutToggle, nil)
+    check("list width", f.body:GetWidth(), 780)
+    check("comparison visible by default", f.side:IsShown(), true)
+    check("slot names visible", f.slots[1].caption:IsShown(), true)
+    check("chart visible", f.chartTitle:IsShown(), true)
+    check("class picker over the portrait", select(2, f.classChip:GetPoint("TOPLEFT")), f.side)
+    check("specs follow class picker", select(2, f.specChips[1]:GetPoint("TOPLEFT")), f.side)
+    for _, previous in ipairs({ "COMPACT", "ATLAS", "PRISM", "SHADOW" }) do
+        ns.AccountDB().layout = previous
+        W.Open()
+        check("obsolete layout ignored " .. previous, f.side:IsShown() and f.chartTitle:IsShown(), true)
+        check("old settings keep IDs, order and scores " .. previous, snapshot(), baseline)
     end
-    for _, key in ipairs({ "SHADOW", "ATLAS", "PRISM" }) do
-        selectLayout(key)
-        check("unfiltered IDs, order and scores unchanged", snapshot(), baseline)
-        check("layout keeps list width", f.body:GetWidth(), width)
-        check("layout has an inspector", f.side:IsShown(), true)
-        check("growth covers header height", f:GetHeight() - f.listTop >= f.baseHeight - originalTop, true)
-        check("map in atlas", f.side.map:IsShown(), key == "ATLAS")
-        check("caption on character", f.slots[1].caption:IsShown(), key == "SHADOW")
-        check("chart in prism and shadow", f.chartTitle:IsShown(), key == "PRISM" or key == "SHADOW")
-        local parent = key == "SHADOW" and f.side or f.body
-        check("class picker over the portrait in Shadow", select(2, f.classChip:GetPoint("TOPLEFT")), parent)
-        check("specs follow class picker", select(2, f.specChips[1]:GetPoint("TOPLEFT")), parent)
-        if key == "SHADOW" then
-            local entry = { item = { id = 111, failed = true }, drops = {}, slot = Rules.SLOT.TRINKET }
-            ns.Layouts.Preview(f, entry)
-            check("unknown item has a name fallback", f.side.name:GetText(), ns.L.ITEM_ID:format(111))
-            check("preview ends loading", f.side.score:GetText(), ns.L.NO_DATA)
-            check("unknown item has no invented losses", f.side.stats[1]:IsShown(), false)
-        end
+    ns.AccountDB().layout = nil
+    do
+        local entry = { item = { id = 111, failed = true }, drops = {}, slot = Rules.SLOT.TRINKET }
+        ns.Layouts.Preview(f, entry)
+        check("unknown item has a name fallback", f.side.name:GetText(), ns.L.ITEM_ID:format(111))
+        check("preview ends loading", f.side.score:GetText(), ns.L.NO_DATA)
+        check("unknown item has no invented losses", f.side.stats[1]:IsShown(), false)
         local row = f.list.rows[2]
         row:GetScript("OnEnter")(row)
         check("hover previews second item", f.side.entry, row.entry)
@@ -968,8 +957,7 @@ do
     for _, b in ipairs(f.slots) do
         check("bar agrees with actual filter " .. b.slot.key, b.chart.best and b.chart.best.score, best[b.slot.key])
     end
-    for _, key in ipairs({ "SHADOW", "PRISM" }) do
-        selectLayout(key)
+    do
         local fullWidth = f:GetWidth()
         local _, _, _, right = f.list:GetPoint("BOTTOMRIGHT")
         click(f.slots[1].chart)
@@ -989,13 +977,11 @@ do
         check("mode control in filter area", f.modes[2]:GetParent(), f.lootControls)
         check("dungeon shortcut in loot area", f.instances:GetParent(), f.lootControls)
         check("detail stays within same window", f:GetWidth(), fullWidth)
-        check("detail stays inside frame", select(2, panel:GetPoint(key == "SHADOW" and "TOPRIGHT" or "TOP")),
-            key == "SHADOW" and f or f.side)
+        check("detail stays inside frame", select(2, panel:GetPoint("TOPRIGHT")), f)
         check("bars stay visible with details", f.chartTitle:IsShown(), true)
-        check("source leaves slots visible", panel.dockBack:IsShown(), key == "PRISM")
-        check("only shadow reflows list", select(4, f.list:GetPoint("BOTTOMRIGHT")) < right, key == "SHADOW")
+        check("details narrow the list", select(4, f.list:GetPoint("BOTTOMRIGHT")) < right, true)
         check("active preview collapses", f.side.detail.text:GetText(), ns.L.LAYOUT_COLLAPSE)
-        if key == "SHADOW" then click(f.side.detail) else panel.onClose() end
+        click(f.side.detail)
         check("list regains its full width", select(4, f.list:GetPoint("BOTTOMRIGHT")), right)
         check("list after closing details", snapshot(), baseline)
     end
@@ -1017,23 +1003,13 @@ do
     search("plate")
     check("chart distinguishes absolute scores", f.chartTitle:GetText(), ns.L.LAYOUT_POINTS)
     check("no false comparison during search", f.side.old:IsShown(), false)
-    selectLayout("ATLAS")
-    check("preserves search", W.State().text, "plate")
-    check("search pauses map", f.side.map.pins[2]:IsEnabled(), false)
+    check("search pauses bars", f.slots[1].chart:IsEnabled(), false)
     search("")
-    click(f.side.map.pins[4])
-    check("craft pin selects crafting", Settings.Get("filterCrafting"), true)
-    check("craft pin excludes raids", Settings.Get("filterRaids"), false)
-    check("craft pin excludes dungeons", Settings.Get("filterDungeons"), false)
-    click(f.side.map.pins[4])
-    check("second click restores all source types", Settings.Get("filterRaids"), true)
-    for k, v in pairs(oldFilters) do Settings.Set(k, v) end
+    check("clearing search restores bars", f.slots[1].chart:IsEnabled(), true)
     local id = f.side.entry.item.id
     local listed = ns.Shopping.Has(id)
     click(f.side.shop)
     check("inspector toggles item", ns.Shopping.Has(id), not listed)
-    selectLayout("SHADOW")
-    check("same list across layouts", ns.Shopping.Has(id), not listed)
     click(f.side.shop)
     check("inspector restores item", ns.Shopping.Has(id), listed)
     local theme = ns.Themes.Current()
@@ -1067,13 +1043,11 @@ do
     ns.CharDB().spec = oldSpec
     W.Update()
     click(f.tabs.shop)
-    selectLayout("PRISM")
     check("shopping tab remains open", f.shop:IsShown() and not f.side:IsShown(), true)
     click(f.tabs.loot)
-    selectLayout("COMPACT")
     check("original width", f:GetWidth(), width)
     check("original list top", f.listTop, originalTop)
-    check("original has no side column", f.side:IsShown(), false)
+    check("returning to loot restores the sidebar", f.side:IsShown(), true)
     check("unchanged after round trip", snapshot(), baseline)
 end
 
@@ -2312,34 +2286,17 @@ local function testTierSets()
         end
         error("crafted boots not visible")
     end
+    openCraft()
+    W.Relayout()
+    check("tier tab kept", W.State().tab, "tiers")
+    check("same recipe selected", W.State().open, craftID)
+    check("craft in inspector", win.side.entry.item.id, craftID)
+    check("materials survive redraw", panel.mats.drop.item, craftID)
+    check("detail on right", select(2, panel:GetPoint("TOPRIGHT")), win)
+    W.OpenEntry(1)
+    check("raid still opens boss", panel.who:GetText(), boss.boss)
+    check("raid still hides materials", panel.mats:IsShown(), false)
     local row = openCraft()
-    do
-        local right, left = win.GetRight, win.GetLeft
-        win.GetRight = function() return UIParent:GetWidth() - 5 end
-        win.GetLeft = function() return 5 end
-        for _, layout in ipairs({ "SHADOW", "ATLAS", "PRISM" }) do
-            click(win.layoutMenu.items[layout])
-            check("tier tab kept", W.State().tab, "tiers")
-            check("same recipe selected", W.State().open, craftID)
-            check("craft in inspector", win.side.entry.item.id, craftID)
-            check("materials survive layout", panel.mats.drop.item, craftID)
-            check("Prism uses its right sidebar", panel.dockBack:IsShown(), layout == "PRISM")
-            if layout == "PRISM" then
-                check("source covers preview", select(2, panel:GetPoint("TOP")), win.side)
-            else
-                check("detail on right", select(2, panel:GetPoint("TOPRIGHT")), win)
-            end
-            W.OpenEntry(1)
-            check("raid still opens boss", panel.who:GetText(), boss.boss)
-            check("raid still hides materials", panel.mats:IsShown(), false)
-            openCraft()
-        end
-        win.GetRight, win.GetLeft = right, left
-        click(win.layoutMenu.items.COMPACT)
-        check("wide display restores external panel", panel.dockBack:IsShown(), false)
-        row = openCraft()
-    end
-
     check("tiers: materials visible", panel.mats:IsShown(), true)
     check("tiers: crafted suffix", row.name:GetText(), "Treads of Conviction (crafted)")
     check("tiers: original name intact", row.entry.item.name, "Treads of Conviction")
@@ -2373,7 +2330,7 @@ local function testTierSets()
         check("context menu acts only on this row", #options, 1)
         options[1][2]()
         check("shopping targets the craft only", ns.Shopping.Has(craftID) and not ns.Shopping.Has(raidID), true)
-        check("context menu updates the button", panel.shop:IsEnabled(), false)
+        check("context menu updates the button", win.side.shop.text:GetText(), ns.L.SHOP_REMOVE)
         ns.Shopping.Remove(craftID)
         W.OpenEntry(1)
         check("back to raid restores boss", panel.who:GetText(), boss.boss)
@@ -2382,7 +2339,7 @@ local function testTierSets()
         openCraft()
         check("without art the heading follows the recipe", select(2, panel.who:GetPoint("TOPLEFT")), panel.recipe)
         W.OpenEntry(1)
-        click(panel.shop)
+        click(win.side.shop)
         check("direct add targets the raid", ns.Shopping.Has(raidID) and not ns.Shopping.Has(craftID), true)
         ns.Shopping.Remove(raidID)
         MenuUtil = oldMenu

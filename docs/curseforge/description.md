@@ -6,7 +6,7 @@ Find gear for your class, role and equipment slot and see where it comes from: b
 
 # Forever Loot Finder
 
-A gear finder for **WoW: Forever**. Pick a class, a role and a slot, and the list shows every dungeon and raid drop, world drop, quest reward and crafted item that suits them, with where to get it, scored in points for your role. For crafted items it adds up what the reagents cost at your auction house. English, Deutsch.
+A gear finder for **WoW: Forever**. Pick a class, a spec and a slot, and the list shows every dungeon and raid drop, world drop, quest reward and crafted item that suits them, with where to get it, scored in points for your role. For crafted items it adds up what the reagents cost at your auction house. English, Deutsch.
 
 ## Requirements
 - [AtlasLoot Classic Forever](https://www.curseforge.com/wow/addons/atlasloot-forever)
@@ -14,8 +14,13 @@ A gear finder for **WoW: Forever**. Pick a class, a role and a slot, and the lis
 
 Install both, and keep AtlasLoot's Dungeons and Raids, Crafting and Collections modules enabled. The boss drops and the crafts come from AtlasLoot Classic Forever; the quest rewards, the dungeon entrances and the boss models from DungeonJournal.
 
+## Slot overview
+- Choose your class and spec above the portrait. Each of the 31 specs has its own portrait.
+- The bars show the biggest point gains for all 15 equipment slots. An asterisk marks an alternative.
+- Click a slot or its bar to narrow the list. **All slots** clears the selection.
+- Hover to compare stats below the portrait. Click to keep the comparison visible and open the details on the right.
+
 ## Classes and roles
-- Each class has its own roles: Priest **Healer** and **DPS**; Paladin **Healer**, **Tank** and **DPS**; Druid **Healer**, **Caster DPS**, **Tank** and **Melee DPS**; Shaman **Healer**, **Caster DPS** and **Melee DPS**; Warrior **Tank** and **DPS**; Hunter, Rogue, Mage and Warlock **DPS**. One role is looked at at a time, since each is measured differently.
 - Items are judged by their stats, with weights per class and role: an item must have a stat the role wants and none the role excludes. Casters never see attack power or defense items, tanks never see spell power (except paladin tank sets).
 - Tanks get their heaviest armor type preselected and no two-handers (bears excepted); damage roles get no defense, dodge, parry or block items.
 - Bear tanks count armor, stamina, agility, defense and dodge, but no parry or block. School spell damage (fire, frost, shadow, ...) counts only for the classes that cast that school.
@@ -28,12 +33,11 @@ Install both, and keep AtlasLoot's Dungeons and Raids, Crafting and Collections 
 - **Wearable now**: only items for your level and the armor types you have learned; items that need a profession to be worn ("Requires Tailoring (300)") only with it; quest rewards only from the quest's level and not once handed in.
 - **Best armor only**: body armor of your class's heaviest type only (mail or plate from level 40 on); cloaks, jewelry and trinkets always count. Not shown for cloth wearers.
 - **Dungeons**, **raids**, **quests**, **crafting** and **world drops**, each on or off. World drops are AtlasLoot's world epics and the blue and purple world drops Wowhead knows for Forever. Crafted items show the profession and the skill needed; the panel lists the reagents. Quest rewards (blue and better) show the quest instead of the boss; quests of the other faction or another class are left out.
-- **Only <dungeon>**: inside a dungeon or raid, a chip with its name shows only the loot of its bosses. With **Better than worn** on, that is the list of upgrades you can get here.
+- **Only <dungeon>**: inside a dungeon or raid, a chip with its name shows only the loot of its bosses. With **Upgrades only** on, that is the list of upgrades you can get here.
 - Trinkets and other items without plain stats are judged by their Use, Equip and Chance-on-hit texts: a weapon proc is out for healers, a Fire spell effect is out for priests.
-- **Better than worn** compares every item with what you wear in its slot (only for your own class); **Alternatives** adds the ones about as good. What you wear is not listed.
+- Choose **All** to see every matching item. **Upgrades only** compares with your equipped gear and wearable items in your bags. **With alternatives** includes close calls and items that trade some of your main stat for a higher score.
 - **Hit items** (tanks only): also lists items with hit that no tank stat would bring in, and marks the hit of every item.
 - A **global name search**: typing a name searches every item, whatever the class, slot, role and source filters say.
-- All 15 **equipment slots**, each showing the icon of what you wear there; the picked slot is framed and underlined.
 - **Sort** by points, item level, quality or name; a click on the Points or iLvl header sorts by it.
 
 ## From the character window

@@ -3,28 +3,10 @@ local L, Settings, Filter = ns.L, ns.Settings, ns.Filter
 local Layouts = {}
 ns.Layouts = Layouts
 
--- The same list, tabs and input controls in every layout. Only the extra
--- column, chart and shortcuts belong to the layouts themselves.
-local SIDE, HEIGHT, CHART = 370, 724, 68
+-- The portrait and slot bars share the left column with the item comparison.
+local SIDE, HEIGHT, METER = 370, 724, 39
 local ART = "Interface\\AddOns\\" .. ADDON .. "\\Media\\Layouts\\"
-local ORDER = { "COMPACT", "SHADOW", "ATLAS", "PRISM" }
-local styles = {
-    SHADOW = true,
-    ATLAS = { art = "Atlas", height = 260, accent = { 1, .82, .51 },
-        base = { .065, .18, .19 }, card = { .09, .235, .24 }, active = { .14, .32, .32 } },
-    PRISM = { art = "Prism", height = 170, accent = { .4, .96, .84 },
-        base = { .043, .075, .098 }, card = { .071, .12, .145 }, active = { .06, .21, .215 } },
-}
 local white, dim, green, red = { .95, .95, .99 }, { .75, .77, .82 }, { .43, .96, .71 }, { 1, .56, .48 }
-local sources = {
-    { "filterDungeons", "FILTER_DUNGEONS", 69, 70 },
-    { "filterRaids", "FILTER_RAIDS", 206, 48 },
-    { "filterQuests", "FILTER_QUESTS", 183, 133 },
-    { "filterCrafting", "FILTER_CRAFTING", 259, 199 },
-    { "filterWorld", "FILTER_WORLD", 315, 94 },
-    { "filterVendors", "FILTER_VENDORS", 103, 185 },
-}
-
 -- Each portrait occupies the upper 256 x 384 pixels of a 256 x 512 texture.
 -- Preserve the face proportions when longer spec names need a second row.
 local function showPortrait(f, class)
@@ -43,12 +25,12 @@ local function showPortrait(f, class)
     f.side.spec:SetTextColor(unpack(f.style.accent))
 end
 
-local function shadowStyle()
+local function sidebarStyle()
     local accent = ns.Themes.Accent()
     local bg = ns.ThemeArt.CardColour()
     local active = {}
     for i = 1, 3 do active[i] = .76 * bg[i] + .24 * accent[i] end
-    return { height = 410, accent = accent, base = bg, card = bg, active = active }
+    return { accent = accent, card = bg, active = active }
 end
 
 local function place(region, parent, x, y)
@@ -96,36 +78,7 @@ local function paint(b, text, color, on)
     ns.Window.UI.paintEdges(b.edges, color, on and 1 or .6)
 end
 
-local function buildMenu(f)
-    local menu = CreateFrame("Frame", nil, f)
-    f.layoutMenu = menu
-    menu:SetFrameStrata("DIALOG")
-    menu:SetSize(158, 120)
-    menu:EnableMouse(true)
-    menu:Hide()
-    menu.items = {}
-    local back = ns.Window.UI.fill(menu)
-    back:SetAllPoints()
-    back:SetVertexColor(.04, .05, .06, 1)
-    for i, key in ipairs(ORDER) do
-        local b = button(menu, 150, 26, function()
-            menu:Hide()
-            Settings.Set("layout", key)
-        end)
-        place(b, menu, 4, 4 + (i - 1) * 29)
-        menu.items[key] = b
-    end
-    local toggle = ns.Window.UI.Chip(f.bar, function()
-        return L.LAYOUT .. " · " .. L["LAYOUT_" .. f.layout]
-    end, function() return false end, nil, { menu = true })
-    toggle:SetPoint("LEFT", f.title, "RIGHT", 16, 0)
-    toggle:SetScript("OnClick", function()
-        f.classMenu:Hide()
-        f.pickMenu:Hide()
-        menu:SetShown(not menu:IsShown())
-    end)
-    menu:SetPoint("TOPLEFT", toggle, "BOTTOMLEFT", 0, -3)
-    f.layoutToggle = toggle
+local function buildShortcuts(f)
     f.instances = button(f.lootControls, 164, 22, function() ns.DungeonUI.Toggle() end)
     f.allSlots = button(f.lootControls, 105, 20, function()
         f.view.slot, f.view.invSlot = nil, nil
@@ -134,58 +87,24 @@ local function buildMenu(f)
     f.allSlots:SetPoint("LEFT", f.slotName, "RIGHT", 12, 0)
 end
 
--- A pin is a shortcut for the existing source chips. Preserve instance
--- selections and commit the change in one update, not six filter passes.
-local function isolate(index)
-    local active = true
-    for i, src in ipairs(sources) do
-        if Settings.Get(src[1]) ~= (index == i) then active = false end
-    end
-    local db = ns.AccountDB()
-    for i, src in ipairs(sources) do
-        db[src[1]] = Settings.Stored(src[1], not index or active or i == index)
-    end
-    db.filterHere = nil
-    Settings.Changed("filterSources")
-end
-
-local function buildAtlas(f)
-    local map = CreateFrame("Frame", nil, f.side)
-    f.side.map = map
-    map:SetAllPoints(f.side.art)
-    map.pins = {}
-    for i, src in ipairs(sources) do
-        local pin = button(map, 90, 23, function() isolate(i) end)
-        pin:SetPoint("CENTER", map, "TOPLEFT", src[3], -src[4] - 10)
-        pin:SetHitRectInsets(0, 0, -29, 0)
-        local marker = pin:CreateTexture(nil, "ARTWORK")
-        marker:SetTexture(ART .. "Pins.png")
-        marker:SetSize(34, 34)
-        marker:SetPoint("BOTTOM", pin, "TOP", 0, -2)
-        local x, y = (i - 1) % 4 / 4, math.floor((i - 1) / 4) / 2
-        marker:SetTexCoord(x, x + .25, y, y + .5)
-        pin:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-            GameTooltip:SetText(L[src[2]])
-            GameTooltip:AddLine(L.LAYOUT_MAP, .9, .9, .9, true)
-            GameTooltip:Show()
-        end)
-        pin:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        map.pins[i] = pin
-    end
-    map.all = button(map, 110, 23, function() isolate(nil) end)
-    place(map.all, map, 10, 8)
-end
-
 local function buildChart(f)
-    f.chartTitle = label(f.lootControls, 11, 12, 130, 700)
-    for _, b in ipairs(f.slots) do
-        b.caption = label(b, 10, -32, 36, 96, "CENTER")
+    f.chartTitle = label(f.lootControls, 11, 0, 402, SIDE, "CENTER")
+    place(f.chartTitle, f.side, 0, 402)
+    for i, b in ipairs(f.slots) do
+        local right = i >= 7 and i <= 12
+        b.caption = label(b, 10, i > 12 and -20 or right and -54 or -6, 36, i > 12 and 120 or 92, "CENTER")
         local bar = CreateFrame("Button", nil, f.lootControls)
         b.chart = bar
+        bar:SetSize(METER, 32)
+        if right then bar:SetPoint("RIGHT", b, "LEFT", -5, 0)
+        else bar:SetPoint("LEFT", b, "RIGHT", 5, 0) end
         bar.bg = ns.Window.UI.fill(bar)
+        bar.bg:SetSize(METER, 6)
+        bar.bg:SetPoint("BOTTOM", bar, "BOTTOM", 0, 4)
         bar.fill = ns.Window.UI.fill(bar, "ARTWORK")
-        bar.value = label(bar, 11, 0, 8, 46, "CENTER")
+        bar.fill:SetHeight(6)
+        bar.fill:SetPoint("LEFT", bar.bg, "LEFT")
+        bar.value = label(bar, 11, -4, 2, METER + 8, "CENTER")
         bar:SetScript("OnClick", b:GetScript("OnClick"))
         bar:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -220,7 +139,7 @@ local function buildInspector(f, openRow)
     side.score = label(side, 15, 0, 0, 112, "RIGHT")
     side.more = label(side, 11, 0, 0, SIDE - 28)
     side.stats = {}
-    for i = 1, 9 do
+    for i = 1, 3 do
         local line = CreateFrame("Frame", nil, side)
         line:SetSize(SIDE - 28, 26)
         line.key = label(line, 12, 0, 4, 125)
@@ -252,11 +171,8 @@ local function buildInspector(f, openRow)
 end
 
 function Layouts.Build(f, state, openRow, deltaText)
-    f.view, f.deltaText, f.layout = state, deltaText, "COMPACT"
-    buildMenu(f)
-    f.tint = ns.Window.UI.fill(f.body)
-    f.tint:SetPoint("TOPLEFT", f.body, "TOPLEFT", 4, -32)
-    f.tint:SetPoint("BOTTOMRIGHT", f.body, "BOTTOMRIGHT", -4, 4)
+    f.view, f.deltaText = state, deltaText
+    buildShortcuts(f)
     local side = CreateFrame("Frame", nil, f)
     f.side = side
     side:SetSize(SIDE, HEIGHT - 40)
@@ -275,37 +191,7 @@ function Layouts.Build(f, state, openRow, deltaText)
     side.rim:SetAllPoints(side.art)
     side.rim.edges = ns.Window.UI.edges(side.rim)
     buildInspector(f, openRow)
-    buildAtlas(f)
     buildChart(f)
-end
-
-local METER, COLUMN = 39, 42
-
-local function arrangeBar(b, horizontal, right)
-    local bar = b.chart
-    bar:ClearAllPoints()
-    bar.bg:ClearAllPoints()
-    bar.fill:ClearAllPoints()
-    if horizontal then
-        bar:SetSize(METER, 32)
-        if right then bar:SetPoint("RIGHT", b, "LEFT", -5, 0)
-        else bar:SetPoint("LEFT", b, "RIGHT", 5, 0) end
-        bar.bg:SetSize(METER, 6)
-        bar.bg:SetPoint("BOTTOM", bar, "BOTTOM", 0, 4)
-        bar.fill:SetHeight(6)
-        bar.fill:SetPoint("LEFT", bar.bg, "LEFT")
-        place(bar.value, bar, -4, 2)
-        bar.value:SetWidth(METER + 8)
-    else
-        bar:SetSize(46, CHART - 1)
-        bar:SetPoint("BOTTOM", b, "TOP", 0, 2)
-        bar.bg:SetSize(22, COLUMN)
-        bar.bg:SetPoint("BOTTOM")
-        bar.fill:SetPoint("BOTTOM")
-        bar.fill:SetWidth(22)
-        place(bar.value, bar, 0, 8)
-        bar.value:SetWidth(46)
-    end
 end
 
 -- Keep the class and spec buttons above the portrait. Split long names
@@ -341,6 +227,7 @@ function Layouts.PortraitControls(f)
     f.side.art:SetSize(190, 336 - top)
     place(f.side.spec, f.side, 91, 311)
     for i, b in ipairs(f.slots) do
+        b.caption:SetText(L["SLOT_" .. b.slot.key])
         if i > 12 then
             place(b, f.side, 21 + (i - 13) * 124, 348)
         else
@@ -349,127 +236,33 @@ function Layouts.PortraitControls(f)
     end
 end
 
-local function arrangeSlots(f, top, size, pad, shadow, prism)
-    local gap = (f.baseWidth - pad * 2 - size) / (#f.slots - 1)
-    f.chartTitle:SetShown(prism or shadow)
-    if shadow then
-        place(f.chartTitle, f.side, 0, 402)
-        f.chartTitle:SetWidth(SIDE)
-        f.chartTitle:SetJustifyH("CENTER")
-    else
-        place(f.chartTitle, f.lootControls, 12, 130)
-        f.chartTitle:SetWidth(700)
-        f.chartTitle:SetJustifyH("LEFT")
-    end
-    for i, b in ipairs(f.slots) do
-        b.chart:SetShown(prism or shadow)
-        b.caption:SetShown(shadow)
-        if shadow then
-            local right = i >= 7 and i <= 12
-            place(b.caption, b, i > 12 and -20 or right and -54 or -6, 36)
-            b.caption:SetWidth(i > 12 and 120 or 92)
-            b.caption:SetText(L["SLOT_" .. b.slot.key])
-            arrangeBar(b, true, right)
-        else
-            place(b, f.body, pad + (i - 1) * gap, top)
-            if prism then arrangeBar(b, false) end
-        end
-    end
+function Layouts.SizeWindow(f, bodyWidth)
+    f:SetSize(bodyWidth + SIDE, HEIGHT)
 end
 
-function Layouts.Arrange(f, top, size, pad, barHeight)
-    local layout = Settings.Get("layout")
-    f.layout = styles[layout] and layout or "COMPACT"
-    f.style = layout == "SHADOW" and shadowStyle() or styles[f.layout]
-    local style = f.style
-    local wide = style ~= nil
-    local loot = f.view.tab ~= "tiers" and f.view.tab ~= "shop"
-    local shadow = loot and layout == "SHADOW"
-    local prism = loot and layout == "PRISM"
-    local accent = style and style.accent or ns.Window.UI.colour("accent")
-    -- Outlined theme fonts need a dark ground. With Classic's unoutlined
-    -- font the atlas can use the light parchment of its map.
-    f.inlineSource = shadow
-    f.paper = layout == "ATLAS" and ns.Themes.Outline() == ""
-    f.layoutToggle:Relabel()
-    f.layoutToggle.text:SetTextColor(unpack(accent))
-    for key, b in pairs(f.layoutMenu.items) do paint(b, L["LAYOUT_" .. key], accent, key == f.layout) end
-    f.instances:SetShown(wide and loot)
-    f.instances:ClearAllPoints()
-    f.search:ClearAllPoints()
-    if shadow then
-        f.instances:SetPoint("TOPRIGHT", f.body, "TOPRIGHT", -pad, -barHeight - 10)
-        f.search:SetPoint("RIGHT", f.instances, "LEFT", -6, 0)
-    else
-        f.instances:SetPoint("RIGHT", f.body, "TOPRIGHT", -pad, 37 - top - (prism and CHART + 12 or 0))
-        f.search:SetPoint("TOPRIGHT", f.body, "TOPRIGHT", -pad, -barHeight - 10)
-    end
-    f.allSlots:Hide()
+function Layouts.Arrange(f, pad, barHeight)
+    f.style = sidebarStyle()
+    local accent = f.style.accent
     paint(f.instances, L.DUNGEON_TITLE_OUT, accent)
-    local width, height = f.baseWidth + (wide and SIDE or 0), wide and HEIGHT or f.baseHeight
-    f:SetSize(width, height)
+    f.instances:SetPoint("TOPRIGHT", f.body, "TOPRIGHT", -pad, -barHeight - 10)
+    f.search:ClearAllPoints()
+    f.search:SetPoint("RIGHT", f.instances, "LEFT", -6, 0)
     local screenWidth, screenHeight = UIParent:GetWidth(), UIParent:GetHeight()
     if screenWidth > 16 and screenHeight > 16 then
-        f:SetScale(math.min(1, (screenWidth - 16) / width, (screenHeight - 16) / height))
+        f:SetScale(math.min(1, (screenWidth - 16) / f:GetWidth(), (screenHeight - 16) / HEIGHT))
     end
-    if not f.moved then
-        -- Only the compact layout can open an external source on the right.
-        local space = ns.Panel.space
-        local offset = not wide and screenWidth >= width + space + 16 and -space / 2 or 0
-        f:ClearAllPoints()
-        f:SetPoint("CENTER", UIParent, "CENTER", offset, 0)
+    place(f.body, f, SIDE, 0)
+    f.body:SetHeight(HEIGHT)
+    f.side:SetShown(f.view.tab ~= "shop")
+    place(f.side, f, 4, barHeight + 3)
+    tint(f.side.base, f.style.card, .62)
+    ns.Window.UI.paintEdges(f.side.rim.edges, accent, .6)
+    if f.view.tab == "tiers" then
+        place(f.side.art, f.side, 90, 29)
+        f.side.art:SetSize(190, 300)
+        place(f.side.spec, f.side, 91, 304)
     end
-    local right = layout == "PRISM"
-    place(f.body, f, wide and not right and SIDE or 0, 0)
-    f.body:SetHeight(height)
-    f.side:SetShown(wide and f.view.tab ~= "shop")
-    f.tint:SetShown(wide and layout ~= "SHADOW")
-    f.side.map:SetShown(loot and layout == "ATLAS")
-    if wide then
-        place(f.side, f, right and f.baseWidth - 4 or 4, barHeight + 3)
-        tint(f.side.base, style.card, layout == "SHADOW" and .62 or 1)
-        tint(f.tint, style.base, .95)
-        local art = f.side.art
-        f.side.spec:SetShown(layout == "SHADOW")
-        f.side.shade:SetShown(layout == "SHADOW")
-        f.side.rim:SetShown(layout == "SHADOW")
-        if layout == "SHADOW" then
-            if not shadow then
-                place(art, f.side, 90, 29)
-                art:SetSize(190, 300)
-                place(f.side.spec, f.side, 91, 304)
-            end
-            ns.Window.UI.paintEdges(f.side.rim.edges, accent, .6)
-        else
-            f.side.portrait = nil
-            place(art, f.side, 0, 0)
-            art:SetSize(SIDE, style.height)
-            art:SetTexCoord(0, 1, 0, 1)
-            art:SetTexture(ART .. style.art .. ".png")
-        end
-    end
-    -- Keep the header and the list together: Shadow has no slot strip,
-    -- Prism adds a chart above it. The original always has its usual height.
-    f.listTop = top + (shadow and -36 or prism and CHART + 12 or 0)
-    arrangeSlots(f, f.listTop - size - 50, size, pad, shadow, prism)
     place(f.slotName, f.body, pad, f.listTop - 44)
-end
-
-local function updateMap(f)
-    local map = f.side.map
-    local all, enabled = true, f.view.text == ""
-    local count = 0
-    for _, src in ipairs(sources) do if Settings.Get(src[1]) then count = count + 1 end end
-    for i, pin in ipairs(map.pins) do
-        local selected = Settings.Get(sources[i][1])
-        if not selected then all = false end
-        paint(pin, L[sources[i][2]], selected and styles.ATLAS.accent or dim, selected and count < #sources)
-        pin:SetAlpha(selected and 1 or .75)
-        pin:SetEnabled(enabled)
-    end
-    paint(map.all, L.LAYOUT_ALL, styles.ATLAS.accent, all)
-    map.all:SetEnabled(enabled)
-    map:SetAlpha(enabled and 1 or .45)
 end
 
 local function updateChart(f, best, compare)
@@ -480,7 +273,6 @@ local function updateChart(f, best, compare)
         if hit.verdict == "ALT" then alternatives = true end
     end
     local accent = f.style.accent
-    local horizontal = f.layout == "SHADOW"
     f.chartTitle:SetText(alternatives and L.LAYOUT_GAIN or compare and L.LAYOUT_PEAK or L.LAYOUT_POINTS)
     f.chartTitle:SetTextColor(unpack(dim))
     for _, b in ipairs(f.slots) do
@@ -488,12 +280,11 @@ local function updateChart(f, best, compare)
         bar:SetEnabled(f.view.text == "")
         local hit = best[b.slot.key]
         tint(bar.bg, accent, hit and .21 or .09)
-        if horizontal then b.caption:SetTextColor(unpack(b.glow:IsShown() and accent or white)) end
+        b.caption:SetTextColor(unpack(b.glow:IsShown() and accent or white))
         bar.best = hit
         bar.fill:SetShown(hit ~= nil)
         if hit then
-            if horizontal then bar.fill:SetWidth(math.max(2, METER * hit.score / peak))
-            else bar.fill:SetHeight(math.max(2, COLUMN * hit.score / peak)) end
+            bar.fill:SetWidth(math.max(2, METER * hit.score / peak))
             tint(bar.fill, accent)
             local value = compare and f.deltaText(hit.score) or ("%d"):format(hit.score + .5)
             bar.value:SetText(hit.verdict == "ALT" and value .. "*" or value)
@@ -506,54 +297,30 @@ local function updateChart(f, best, compare)
 end
 
 function Layouts.Refresh(f, best, compare, class)
-    if f.layout == "SHADOW" then showPortrait(f, class) end
+    showPortrait(f, class)
     f.compare = compare
-    f.allSlots:SetShown(f.style ~= nil and f.view.tab ~= "tiers" and f.view.text == "" and f.view.slot ~= nil)
+    f.allSlots:SetShown(f.view.tab ~= "tiers" and f.view.text == "" and f.view.slot ~= nil)
     if f.allSlots:IsShown() then paint(f.allSlots, L.SLOT_ALL, f.style.accent) end
-    if f.view.tab == "tiers" then return end
-    if f.layout == "ATLAS" then updateMap(f) end
-    if f.chartTitle:IsShown() then updateChart(f, best or {}, compare) end
+    if f.view.tab ~= "tiers" then updateChart(f, best or {}, compare) end
 end
 
-local ink, positive = { .18, .12, .07 }, { .03, .32, .21 }
-local rarity = { [2] = { .09, .31, .11 }, [3] = { .05, .25, .49 }, [4] = { .39, .13, .49 }, [5] = { .56, .21, .02 } }
-local paper, stripe, highlight = { .95, .89, .76 }, { .91, .84, .69 }, { .99, .82, .52 }
-
-local function write(fs, color)
-    fs:SetShadowOffset(0, 0)
-    fs:SetTextColor(unpack(color))
-end
-
-local function paperRow(row, selected, index)
-    tint(row.back, selected and highlight or index % 2 == 0 and stripe or paper)
-    if selected then tint(row.edge, positive) end
-    write(row.name, rarity[row.entry.item.quality] or ink)
-    write(row.where, ink)
-    write(row.value, ink)
-    write(row.badges, positive)
-    write(row.ilvl, ink)
-    write(row.points, row.entry.delta and row.entry.delta > 0 and positive or ink)
-    write(row.verdict, row.entry.verdict == "UPGRADE" and positive or ink)
-end
-
-function Layouts.StyleRow(f, row, selected, index)
-    if f.paper then return paperRow(row, selected, index) end
+function Layouts.StyleRow(f, row, selected)
     local style = f.style
-    if not style then return end
     -- The standard blue and purple can disappear on a coloured background.
     if row.entry.item.loaded then
         local q = row.entry.item.quality
         if q == 3 then row.name:SetTextColor(.39, .74, 1)
         elseif q == 4 then row.name:SetTextColor(.85, .57, 1) end
     end
-    if selected then tint(row.back, style.active)
-    elseif f.layout ~= "SHADOW" then tint(row.back, index % 2 == 0 and style.base or style.card) end
-    if selected then tint(row.edge, style.accent) end
+    if selected then
+        tint(row.back, style.active)
+        tint(row.edge, style.accent)
+    end
 end
 
 function Layouts.RefreshShopping(f)
     local side, style = f.side, f.style
-    if not style or not side.entry then return end
+    if not side.entry then return end
     local on = ns.Shopping.Has(side.entry.item.id)
     paint(side.shop, on and L.SHOP_REMOVE or L.SHOP_ADD_THIS, style.accent)
 end
@@ -621,7 +388,7 @@ end
 
 function Layouts.Preview(f, entry)
     local side, style = f.side, f.style
-    if not style or not side:IsShown() then return end
+    if not side:IsShown() then return end
     side.entry = entry
     for _, w in ipairs({ side.name, side.subtitle, side.origin, side.against, side.score, side.icon,
             side.detail, side.shop, side.more, side.old, side.new }) do w:SetShown(entry ~= nil) end
@@ -630,16 +397,13 @@ function Layouts.Preview(f, entry)
         return
     end
     local item, d = entry.item, entry.drops[1]
-    local y = style.height + 14
-    local prism = f.layout == "PRISM"
-    local size = prism and 66 or 42
-    side.icon:SetSize(size, size)
-    place(side.icon, side, prism and (SIDE - size) / 2 or 14, prism and (style.height - size) / 2 or y)
+    local x, y = 69, 424
+    side.icon:SetSize(42, 42)
+    place(side.icon, side, 14, y)
     side.icon:SetTexture(item.icon)
-    local x = prism and 14 or 69
     place(side.name, side, x, y)
     side.name:SetWidth(SIDE - x - 12)
-    side.name:SetJustifyH(prism and "CENTER" or "LEFT")
+    side.name:SetJustifyH("LEFT")
     local missing = ns.Items.NoData(item)
     side.name:SetText(ns.Tiers.DisplayName(item.id, item.name) or (missing and L.ITEM_ID:format(item.id)) or L.LOADING)
     side.name:SetTextColor(unpack(style.accent))

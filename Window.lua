@@ -21,9 +21,9 @@ local Rules, Filter, Items = ns.Rules, ns.Filter, ns.Items
 local Lib = LibForeverThemes
 
 -- Wide enough for the widest theme and language (Console, Frost in German: 744 measured).
-local WIDTH, HEIGHT, TITLE_H, PAD = 780, 640, 32, 12
+local WIDTH, TITLE_H, PAD = 780, 32, 12
 local CHIP_H, CHIP_GAP, SLOT_SIZE = 22, 6, 32
-local LABEL_W = 62   -- the row names (Class:, Sources:, Filters:) left of the chips
+local LABEL_W = 62   -- the row names (Search:, Sources:, Filters:) left of the chips
 local ROW_H, ROW_GAP, ICON = 44, 4, 34
 -- Right edges of the row's columns (item level, points, verdict, main value), from the row's
 -- right; the headers above use the same. Rows end SCROLL_W short of the list (the scroll thumb).
@@ -232,7 +232,7 @@ local function flow(list, parent, x, y, gap)
     return x
 end
 
--- The rows under the title: y of row i (1 class, 2 sources, 3 filters).
+-- The rows under the title: y of row i (1 search, 2 sources, 3 filters).
 local function rowY(i) return -(TITLE_H + 10 + (i - 1) * (CHIP_H + 8)) end
 
 -- ---------------------------------------------------------------------------
@@ -319,7 +319,6 @@ end
 
 -- Fills and opens the menu under chip for key (pickDungeons / pickRaids); the first row: all.
 local function openPicks(chip, key, raid, enable)
-    frame.layoutMenu:Hide()
     local menu = frame.pickMenu
     if menu:IsShown() and menu.key == key then menu:Hide() return end
     menu.key = key
@@ -438,8 +437,6 @@ local function paintSlots()
         paintEdges(b.edges, on and a or colour("muted"), on and 1 or 0.6)
         b.glow:SetVertexColor(a[1], a[2], a[3], 0.6)
         b.glow:SetShown(on)
-        b.mark:SetVertexColor(a[1], a[2], a[3], 1)
-        b.mark:SetShown(on and not frame.inlineSource)
     end
     local slot = state.slot and Rules.SLOT[state.slot]
     frame.slotName:SetText(searching() and L.GLOBAL_SEARCH or slot and L["SLOT_" .. slot.key] or L.SLOT_ALL)
@@ -460,9 +457,6 @@ local function buildSlots()
         b.icon:SetPoint("TOPLEFT", 1, -1); b.icon:SetPoint("BOTTOMRIGHT", -1, 1)
         b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
         b.edges = edges(b)
-        b.mark = fill(b, "OVERLAY")
-        b.mark:SetHeight(3)
-        b.mark:SetPoint("TOPLEFT", b, "BOTTOMLEFT", 0, -3); b.mark:SetPoint("TOPRIGHT", b, "BOTTOMRIGHT", 0, -3)
         b.slot = slot
         b:SetScript("OnClick", function()
             state.slot = state.slot ~= slot.key and slot.key or nil
@@ -577,7 +571,7 @@ local function newRow(parent)
         local e = self.entry
         if not e then return end
         if not state.open then Layouts.Preview(frame, e) end
-        GameTooltip:SetOwner(self, frame.layout == "PRISM" and "ANCHOR_LEFT" or "ANCHOR_RIGHT")
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetHyperlink(e.item.link or ("item:" .. e.item.id))
         -- What it gives or takes against the worn one, stat by stat.
         if e.slot and e.item.loaded and not searching() and ownClass() then
@@ -718,8 +712,7 @@ local function fillRow(row, entry, selected)
     row.ilvl:SetText(item.ilvl and tostring(item.ilvl) or "–")
     -- Against the worn one its difference, else the points themselves.
     if (entry.tier or wornShown()) and entry.delta then
-        local d = math.floor(entry.delta + 0.5)
-        row.points:SetText((entry.tier or frame.chartTitle:IsShown()) and deltaText(entry.delta) or ("%+d"):format(d))
+        row.points:SetText(deltaText(entry.delta))
         paintText(row.points, nil, entry.delta > 0 and UP_COLOR or colour("muted"))
     else
         row.points:SetText(entry.points and tostring(math.floor(entry.points + 0.5)) or "")
@@ -874,7 +867,8 @@ end
 
 local function build()
     frame = CreateFrame("Frame", "ForeverLootFinderWindow", UIParent)
-    frame:SetSize(WIDTH, HEIGHT)
+    Layouts.SizeWindow(frame, WIDTH)
+    frame:SetPoint("CENTER", UIParent, "CENTER")
     frame:SetFrameStrata("HIGH")
     frame:SetToplevel(true)
     frame:SetMovable(true)
@@ -886,11 +880,7 @@ local function build()
     bar:EnableMouse(true)
     bar:RegisterForDrag("LeftButton")
     bar:SetScript("OnDragStart", function() frame:StartMoving() end)
-    bar:SetScript("OnDragStop", function()
-        frame:StopMovingOrSizing()
-        frame.moved = true
-        if state.open then Window.Draw() end
-    end)
+    bar:SetScript("OnDragStop", function() frame:StopMovingOrSizing() end)
     frame.bar = bar
     frame.themeWatermark = true   -- the lists leave room below (Classic 2.0's filigree)
     ns.ThemeArt.BuildWindow(frame, bar)
@@ -911,7 +901,6 @@ local function build()
     local body = CreateFrame("Frame", nil, frame)
     body:SetWidth(WIDTH)
     frame.body = body
-    frame.baseWidth, frame.baseHeight = WIDTH, HEIGHT
     local controls = CreateFrame("Frame", nil, body)
     controls:SetAllPoints()
     frame.lootControls, frame.tiers = controls, buildTiers(body)
@@ -927,7 +916,7 @@ local function build()
     frame.tabs.tiers:SetPoint("RIGHT", frame.tabs.shop, "LEFT", -CHIP_GAP, 0)
     frame.shop = ns.ShoppingUI.BuildPanel(frame)
 
-    -- Row 1: class, specs, search.
+    -- Class and spec above the portrait, search above the sources.
     frame.rowNames = {}
     for i = 1, 3 do
         frame.rowNames[i] = Text(controls, 11, "muted")
@@ -936,7 +925,6 @@ local function build()
     frame.classChip = Chip(controls, function() return className(currentClass()) end, function() return true end, nil,
         { menu = true })
     frame.classChip:SetScript("OnClick", function()
-        frame.layoutMenu:Hide()
         frame.classMenu:SetShown(not frame.classMenu:IsShown())
     end)
     frame.classMenu = buildClassMenu()
@@ -949,8 +937,7 @@ local function build()
             function(v) local s = specAt(i); if s then setSpec(s, v) end end, { segment = true })
     end
     local box = CreateFrame("EditBox", "ForeverLootFinderSearch", controls)
-    box:SetSize(170, CHIP_H)
-    box:SetPoint("TOPRIGHT", frame.body, "TOPRIGHT", -PAD, -(TITLE_H + 10))
+    box:SetHeight(CHIP_H)
     box:SetAutoFocus(false)
     box:SetTextInsets(22, CHIP_H, 0, 0)
     box.back = fill(box, "BACKGROUND")
@@ -1105,7 +1092,7 @@ local function build()
     frame.footer:SetPoint("BOTTOMRIGHT", frame.body, "BOTTOMRIGHT", -PAD, 8)
 
     Layouts.Build(frame, state, openRow, deltaText)
-    frame:SetScript("OnHide", function() frame.layoutMenu:Hide() frame.classMenu:Hide() frame.pickMenu:Hide() end)
+    frame:SetScript("OnHide", function() frame.classMenu:Hide() frame.pickMenu:Hide() end)
     frame:Hide()
     if UISpecialFrames then table.insert(UISpecialFrames, "ForeverLootFinderWindow") end
     Window.Restyle()
@@ -1114,13 +1101,14 @@ end
 -- ---------------------------------------------------------------------------
 -- Updating
 -- ---------------------------------------------------------------------------
-local TOP_LIST = TITLE_H + 10 + 3 * (CHIP_H + 8) + SLOT_SIZE + 50
+local FILTER_BOTTOM = TITLE_H + 10 + 3 * (CHIP_H + 8)
 
 -- Places what comes and goes: the spec chips of the class, the worn row.
 function Window.Relayout()
     if not frame then return end
     local class = currentClass()
-    Layouts.Arrange(frame, TOP_LIST, SLOT_SIZE, PAD, TITLE_H)
+    frame.listTop = FILTER_BOTTOM + (tiers() and 82 or 46)
+    Layouts.Arrange(frame, PAD, TITLE_H)
     frame.lootControls:SetShown(not tiers())
     frame.tiers:SetShown(tiers())
     frame.classChip:Relabel()
@@ -1129,20 +1117,16 @@ function Window.Relayout()
         chip:SetShown(specAt(i) ~= nil)
         chip:Relabel()
     end
-    frame.rowNames[1]:SetText(frame.inlineSource and L.ROW_SEARCH or L.ROW_CLASS)
-    frame.search:SetWidth(frame.inlineSource and WIDTH - 2 * PAD - LABEL_W - frame.instances:GetWidth() - CHIP_GAP or 170)
-    if frame.inlineSource then
-        Layouts.PortraitControls(frame)
-    else
-        local x = flow({ frame.classChip }, frame.body, PAD + LABEL_W, rowY(1)) + 6
-        if tiers() then
-            local group = frame.tiers
-            group.class:SetText(className(class))
-            x = PAD + math.max(LABEL_W, group.class:GetStringWidth() + 12)
-            local right = flow(group.picks, frame.body, PAD, rowY(2), -1)
-            flow({ group.upgrades }, frame.body, right + 12, rowY(2))
-        end
+    frame.search:SetWidth(WIDTH - 2 * PAD - LABEL_W - frame.instances:GetWidth() - CHIP_GAP)
+    if tiers() then
+        local group = frame.tiers
+        group.class:SetText(className(class))
+        local x = PAD + math.max(LABEL_W, group.class:GetStringWidth() + 12)
+        local right = flow(group.picks, frame.body, PAD, rowY(2), -1)
+        flow({ group.upgrades }, frame.body, right + 12, rowY(2))
         flow(frame.specChips, frame.body, x, rowY(1), -1)
+    else
+        Layouts.PortraitControls(frame)
     end
     frame.hereChip:SetShown(ns.Source.Here() ~= nil)
     frame.hereChip:Relabel()
@@ -1218,7 +1202,7 @@ local function arrangeList(top, narrow)
     local sort = (tiers() or searching()) and sortChoice() or Filter.SortFor(sortChoice(), state.slot)
     local label = L.SORT_BY:format(L["SORT_" .. sort])
     frame.sort.text:SetText(label .. (not narrow and sort ~= sortChoice() and ("  " .. L.SORT_POINTS_SLOT) or ""))
-    if frame.inlineSource and frame.sort.text:GetStringWidth() > 365 then frame.sort.text:SetText(label) end
+    if not tiers() and frame.sort.text:GetStringWidth() > 365 then frame.sort.text:SetText(label) end
 end
 
 function Window.Draw(reveal)
@@ -1236,7 +1220,7 @@ function Window.Draw(reveal)
         end
         if not opened then state.open = nil end
     end
-    arrangeList(top, opened ~= nil and ns.Panel.InList(frame))
+    arrangeList(top, opened ~= nil)
     local capacity = math.max(1, math.floor((height + ROW_GAP) / (ROW_H + ROW_GAP)))
     local limit = math.max(0, #entries - capacity)
     if reveal and index then
@@ -1252,7 +1236,7 @@ function Window.Draw(reveal)
         local e = entries[i]
         arrangeRow(row, frame.narrow)
         fillRow(row, e, i == index)
-        Layouts.StyleRow(frame, row, i == index, i)
+        Layouts.StyleRow(frame, row, i == index)
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -y)
         row:SetPoint("TOPRIGHT", list, "TOPRIGHT", -SCROLL_W, -y)
@@ -1322,9 +1306,8 @@ function Window.Update()
             entries, unknown, totals, available = ns.Tiers.List(o.tier, o.upgrades, o.sort)
             paintTiers(totals)
         else
-            local chart = frame.chartTitle:IsShown()
             local mode = ownClass() and not searching() and "UPGRADES" or "POINTS"
-            entries, unknown, best = Filter.Run(o, chart and mode)
+            entries, unknown, best = Filter.Run(o, mode)
         end
         if ns.perf then ns.perf.run = debugprofilestop() - runStart end
         -- Other filters, another list: back to its top (items arriving keep the place).
@@ -1386,7 +1369,7 @@ function Window.Restyle()
     paintEdges(frame.classMenu.edges, colour("accent"), 0.8)
     for _, chip in ipairs(chips) do chip:Relabel() end
     frame.search.hint:SetText(L.SEARCH)
-    for i, key in ipairs({ "ROW_CLASS", "ROW_SOURCES", "ROW_FILTERS" }) do frame.rowNames[i]:SetText(L[key]) end
+    for i, key in ipairs({ "ROW_SEARCH", "ROW_SOURCES", "ROW_FILTERS" }) do frame.rowNames[i]:SetText(L[key]) end
     ns.Panel.Restyle()
     Window.Relayout()
 end
@@ -1395,7 +1378,6 @@ end
 function Window.ShowTab(tab)
     state.tab, state.open = tab, nil
     ns.Panel.Show(frame, nil)
-    frame.layoutMenu:Hide()
     frame.classMenu:Hide()
     frame.pickMenu:Hide()
     frame.body:SetShown(tab ~= "shop")
@@ -1440,11 +1422,6 @@ function Window.State() return state end
 function Window.Frame() return frame end
 
 Settings.OnChange(function(key)
-    if key == "layout" then
-        Window.Restyle()
-        if state.open and Window.IsShown() then Window.Draw(true) end
-        return
-    end
     if key == nil or key == "theme" or key == "themeColors" then
         fontRetries = 0 -- a new theme's fonts get their own tries
         return Window.Restyle()

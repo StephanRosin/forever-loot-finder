@@ -70,9 +70,6 @@ local function build(parent)
     panel = CreateFrame("Frame", nil, parent)
     panel:SetWidth(WIDTH)
     panel:SetFrameLevel(parent:GetFrameLevel() + 8)
-    panel.dockBack = UI.fill(panel, "BACKGROUND", -8)
-    panel.dockBack:SetAllPoints(parent.side)
-    panel.dockBack:SetVertexColor(.05, .05, .065, 1)
     panel:EnableMouse(true)
     local bar = CreateFrame("Frame", nil, panel)
     bar:SetHeight(TITLE_H)
@@ -93,11 +90,6 @@ local function build(parent)
     panel.location = textBelow(body, panel.info, 11, "muted", 6)
     panel.notes = UI.Text(body, 11, "text")
     panel.notes:SetWordWrap(true)
-    panel.shop = UI.Chip(panel, "", function() return false end, nil, { dot = true })
-    panel.shop:SetPoint("BOTTOM", panel, "BOTTOM", 0, 10)
-    panel.shop:SetScript("OnClick", function()
-        if panel.entry then ns.Shopping.Add(panel.entry.item.id) end
-    end)
     panel.hint = UI.Text(body, 10, "muted")
     panel.hint:SetWordWrap(true)
 
@@ -193,7 +185,7 @@ local function build(parent)
     panel.model = CreateFrame("PlayerModel", nil, body)
     panel.model:SetPoint("TOPLEFT", panel.whoDetail, "BOTTOMLEFT", 0, -6)
     panel.model:SetPoint("TOPRIGHT", panel.whoDetail, "BOTTOMRIGHT", 0, -6)
-    panel.model:SetHeight(MODEL_H)
+    panel.model:SetHeight(155)
     -- Drag to turn the boss around.
     panel.model:EnableMouse(true)
     panel.model:SetScript("OnMouseDown", function(self) self.turning = GetCursorPosition() end)
@@ -310,43 +302,11 @@ function Panel.RecipeText(spellID, made)
     return L.RECIPE:format(table.concat(parts, " · "))
 end
 
--- Prism has a dedicated column on the right. Compact can use the space
--- beside the window if it fits. All other views reserve space inside it.
-function Panel.InList(parent)
-    if parent.layout == "PRISM" then return false end
-    if parent.layout ~= "COMPACT" then return true end
-    local right = parent:GetRight()
-    return right ~= nil and UIParent:GetWidth() / parent:GetScale() - right < Panel.space
-end
-
 local function reposition(parent)
-    local dock = parent.layout == "PRISM"
+    local top = parent.view.tab == "tiers" and 154 or 132
     panel:ClearAllPoints()
-    panel.dockBack:SetShown(dock)
-    local margin = dock and (parent.side:GetWidth() - WIDTH) / 2 or 0
-    panel:SetHitRectInsets(-margin, -margin, 0, 0)
-    panel.model:SetHeight(parent.narrow and 155 or MODEL_H)
-    if parent.narrow then
-        -- Leave the filters, the slot controls and the comparison in place.
-        local top = parent.view.tab == "tiers" and 154 or parent.inlineSource and 132 or parent.listTop
-        panel:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -8, -top)
-        panel:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -8, 26)
-    elseif dock then
-        panel:SetPoint("TOP", parent.side, "TOP", 0, 0)
-        panel:SetPoint("BOTTOM", parent.side, "BOTTOM", 0, 0)
-    else
-        panel:SetPoint("TOPLEFT", parent, "TOPRIGHT", 4, 0)
-        panel:SetPoint("BOTTOMLEFT", parent, "BOTTOMRIGHT", 4, 0)
-    end
-end
-
-local function updateShop()
-    local listed = ns.Shopping.Has(panel.entry.item.id)
-    panel.shop.label = listed and L.SHOP_MARK or L.SHOP_ADD_THIS
-    panel.shop:Relabel()
-    panel.shop:SetEnabled(not listed)
-    ns.Window.UI.paintChip(panel.shop)
-    ns.Window.UI.paintText(panel.shop.text, listed and "muted" or "accent")
+    panel:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -8, -top)
+    panel:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -8, 26)
 end
 
 local function fitBody()
@@ -382,10 +342,6 @@ local function itemDetails(entry, source)
     panel.notes:ClearAllPoints()
     panel.notes:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -8)
     panel.notes:SetPoint("TOPRIGHT", last, "BOTTOMRIGHT", 0, -8)
-    local shop = not panel.parent.side:IsShown() or panel.dockBack:IsShown()
-    panel.scroll:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, shop and 40 or 8)
-    panel.shop:SetShown(shop)
-    if shop then updateShop() end
     panel.hint:SetPoint("TOPLEFT", panel.notes, "BOTTOMLEFT", 0, -5)
     panel.hint:SetPoint("TOPRIGHT", panel.notes, "BOTTOMRIGHT", 0, -5)
     panel.hint:SetText(L.CLICK_HINT)
@@ -415,8 +371,7 @@ function Panel.Show(parent, entry, onClose)
     -- Leave enough height for the material rows, prices and two lines of hints.
     local artName = drop.craft and #rows <= 4 and Panel.ArtFor(drop.prof)
     local art = panel.art
-    local height = MODEL_H
-    if parent.narrow then height = parent.inlineSource and 132 or 95 end
+    local height = parent.view.tab == "tiers" and 95 or 132
     local width = MAP_W * height / MODEL_H
     art:SetSize(width, height)
     if artName and artName ~= art.name then
@@ -640,7 +595,6 @@ end
 
 ns.Shopping.OnChange(function()
     if panel and panel:IsShown() then
-        if panel.shop:IsShown() then updateShop() end
         if panel.mats.drop then Panel.Refresh() end
     end
 end)
