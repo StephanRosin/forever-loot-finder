@@ -247,7 +247,9 @@ local function evaluate(item, o, slot, chart)
         end
     end
     if unfiltered then
-        entry.chartDelta = entry.verdict == "UPGRADE" and entry.delta or nil
+        if entry.delta and entry.delta > 0 then
+            entry.chartDelta, entry.chartVerdict = entry.delta, entry.verdict
+        end
         entry.chartAgainst = entry.against
         entry.verdict, entry.delta, entry.against = nil, nil, nil
         return entry
@@ -304,13 +306,21 @@ end
 local function chartCandidate(best, entry, compare)
     if not entry or not entry.slot then return end
     local score = entry.points
-    if compare then score = entry.chartDelta or (entry.verdict == "UPGRADE" and entry.delta) end
+    local verdict
+    if compare then
+        score = entry.chartDelta or entry.delta
+        verdict = entry.chartVerdict or entry.verdict
+    end
     if not score or score <= 0 then return end
     local key = entry.slot.key
     local old = best[key]
-    if not old or score > old.score or score == old.score and entry.item.id < old.item.id then
-        best[key] = { item = entry.item, score = score }
+    if old and score < old.score then return end
+    if old and score == old.score then
+        if old.verdict ~= verdict then
+            if verdict ~= "UPGRADE" then return end
+        elseif entry.item.id >= old.item.id then return end
     end
+    best[key] = { item = entry.item, score = score, verdict = verdict }
 end
 
 -- o: class, level, roles (set), slot (key or nil), now, bestArmor, dungeons,

@@ -226,7 +226,14 @@ local function buildChart(f)
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
             GameTooltip:SetText(L["SLOT_" .. b.slot.key])
             local item = self.best and self.best.item
-            if item then GameTooltip:AddLine(ns.Tiers.DisplayName(item.id, item.name) or L.LOADING, 1, 1, 1) end
+            if item then
+                GameTooltip:AddLine(ns.Tiers.DisplayName(item.id, item.name) or L.LOADING, 1, 1, 1)
+                local verdict = self.best.verdict
+                if verdict then
+                    GameTooltip:AddLine((verdict == "ALT" and L.ALTERNATIVE or L.UPGRADE)
+                        .. "  " .. f.deltaText(self.best.score), unpack(f.style.accent))
+                end
+            end
             GameTooltip:Show()
         end)
         bar:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -331,11 +338,52 @@ local function arrangeBar(b, horizontal, right)
     end
 end
 
+-- Keep the class and spec buttons above the portrait. Split long names
+-- across two rows between buttons, keeping the bottom of the slot grid fixed.
+function Layouts.PortraitControls(f)
+    local group = { f.classChip }
+    local width = f.classChip:GetWidth() + 6
+    for _, chip in ipairs(f.specChips) do
+        if chip:IsShown() then
+            group[#group + 1] = chip
+            width = width + chip:GetWidth() - 1
+        end
+    end
+    local function row(first, last, y)
+        local span = 0
+        for i = first, last do span = span + group[i]:GetWidth() + (i == 1 and 6 or -1) end
+        local x = math.floor((SIDE - span) / 2)
+        for i = first, last do
+            place(group[i], f.side, x, y)
+            x = x + group[i]:GetWidth() + (i == 1 and 6 or -1)
+        end
+    end
+    local wrap = width > SIDE - 16
+    if wrap then
+        local split = math.ceil(#group / 2)
+        row(1, split, 6)
+        row(split + 1, #group, 31)
+    else
+        row(1, #group, 6)
+    end
+    local top = wrap and 61 or 36
+    place(f.side.art, f.side, 90, top)
+    f.side.art:SetSize(190, 336 - top)
+    place(f.side.spec, f.side, 91, 311)
+    for i, b in ipairs(f.slots) do
+        if i > 12 then
+            place(b, f.side, 21 + (i - 13) * 124, 348)
+        else
+            place(b, f.side, i >= 7 and 329 or 9, top + (i - 1) % 6 * (wrap and 47 or 52))
+        end
+    end
+end
+
 local function arrangeSlots(f, top, size, pad, shadow, prism)
     local gap = (f.baseWidth - pad * 2 - size) / (#f.slots - 1)
     f.chartTitle:SetShown(prism or shadow)
     if shadow then
-        place(f.chartTitle, f.side, 0, 8)
+        place(f.chartTitle, f.side, 0, 402)
         f.chartTitle:SetWidth(SIDE)
         f.chartTitle:SetJustifyH("CENTER")
     else
@@ -348,9 +396,6 @@ local function arrangeSlots(f, top, size, pad, shadow, prism)
         b.caption:SetShown(shadow)
         if shadow then
             local right = i >= 7 and i <= 12
-            local x, y = right and 329 or 9, 31 + (i - 1) % 6 * 52
-            if i > 12 then x, y = 21 + (i - 13) * 124, 354 end
-            place(b, f.side, x, y)
             place(b.caption, b, i > 12 and -20 or right and -54 or -6, 36)
             b.caption:SetWidth(i > 12 and 120 or 92)
             b.caption:SetText(L["SLOT_" .. b.slot.key])
@@ -413,8 +458,11 @@ function Layouts.Arrange(f, top, size, pad, barHeight)
         f.side.spec:SetShown(layout == "SHADOW")
         f.side.rim:SetShown(layout == "SHADOW")
         if layout == "SHADOW" then
-            place(art, f.side, 90, 29)
-            art:SetSize(190, 300)
+            if not shadow then
+                place(art, f.side, 90, 29)
+                art:SetSize(190, 300)
+                place(f.side.spec, f.side, 91, 304)
+            end
             ns.Window.UI.paintEdges(f.side.rim.edges, accent, .6)
         else
             f.side.portrait = nil
@@ -450,10 +498,14 @@ end
 
 local function updateChart(f, best, compare)
     local peak = 0
-    for _, hit in pairs(best) do peak = math.max(peak, hit.score) end
+    local alternatives = false
+    for _, hit in pairs(best) do
+        peak = math.max(peak, hit.score)
+        if hit.verdict == "ALT" then alternatives = true end
+    end
     local accent = f.style.accent
     local horizontal = f.layout == "SHADOW"
-    f.chartTitle:SetText(compare and L.LAYOUT_PEAK or L.LAYOUT_POINTS)
+    f.chartTitle:SetText(alternatives and L.LAYOUT_GAIN or compare and L.LAYOUT_PEAK or L.LAYOUT_POINTS)
     f.chartTitle:SetTextColor(unpack(dim))
     for _, b in ipairs(f.slots) do
         local bar = b.chart
@@ -467,7 +519,8 @@ local function updateChart(f, best, compare)
             if horizontal then bar.fill:SetWidth(math.max(2, METER * hit.score / peak))
             else bar.fill:SetHeight(math.max(2, COLUMN * hit.score / peak)) end
             tint(bar.fill, accent)
-            bar.value:SetText(compare and f.deltaText(hit.score) or ("%d"):format(hit.score + .5))
+            local value = compare and f.deltaText(hit.score) or ("%d"):format(hit.score + .5)
+            bar.value:SetText(hit.verdict == "ALT" and value .. "*" or value)
             bar.value:SetTextColor(unpack(accent))
         else
             bar.value:SetText("–")
@@ -568,7 +621,7 @@ end
 local function renderStats(f, entry, nameY)
     local side = f.side
     local worn = comparison(f, entry)
-    local diff = Filter.Diff(entry.item, worn)
+    local diff = entry.item.loaded and (not worn or worn.loaded) and Filter.Diff(entry.item, worn) or {}
     local ref = ""
     if worn then
         local title = ns.Tiers.DisplayName(worn.id, worn.name) or L.LOADING
@@ -619,7 +672,8 @@ function Layouts.Preview(f, entry)
     place(side.name, side, x, y)
     side.name:SetWidth(SIDE - x - 12)
     side.name:SetJustifyH(prism and "CENTER" or "LEFT")
-    side.name:SetText(ns.Tiers.DisplayName(item.id, item.name) or L.LOADING)
+    local missing = ns.Items.NoData(item)
+    side.name:SetText(ns.Tiers.DisplayName(item.id, item.name) or (missing and L.ITEM_ID:format(item.id)) or L.LOADING)
     side.name:SetTextColor(unpack(style.accent))
     place(side.subtitle, side, x, y + 24)
     side.subtitle:SetWidth(SIDE - x - 126)
@@ -628,7 +682,8 @@ function Layouts.Preview(f, entry)
     side.subtitle:SetText((entry.tier and entry.tier .. " · " or "") .. slot .. "   " .. L.COL_ILVL .. " " .. (item.ilvl or "–"))
     place(side.score, side, SIDE - 126, y + 21)
     local delta = entry.delta or entry.chartDelta
-    side.score:SetText(delta and f.deltaText(delta) or entry.points and ("%d"):format(entry.points + .5) .. " " .. L.COL_POINTS or "")
+    local score = delta and f.deltaText(delta) or entry.points and ("%d"):format(entry.points + .5) .. " " .. L.COL_POINTS
+    side.score:SetText(score or (missing and L.NO_DATA) or "")
     side.score:SetTextColor(unpack(delta and delta > 0 and green or white))
     place(side.origin, side, 14, y + 46)
     side.origin:SetText(d and ns.Window.DropText(d) or L.TIERS_UNKNOWN)

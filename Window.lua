@@ -1182,19 +1182,25 @@ function Window.Relayout()
     frame.tiers:SetShown(tiers())
     frame.classChip:Relabel()
     paintText(frame.classChip.text, nil, classColor(class))
-    local x = flow({ frame.classChip }, frame.body, PAD + LABEL_W, rowY(1)) + 6
-    if tiers() then
-        local group = frame.tiers
-        group.class:SetText(className(class))
-        x = PAD + math.max(LABEL_W, group.class:GetStringWidth() + 12)
-        local right = flow(group.picks, frame.body, PAD, rowY(2), -1)
-        flow({ group.upgrades }, frame.body, right + 12, rowY(2))
-    end
     for i, chip in ipairs(frame.specChips) do
         chip:SetShown(specAt(i) ~= nil)
         chip:Relabel()
     end
-    flow(frame.specChips, frame.body, x, rowY(1), -1)   -- the specs as one bar: shared edges
+    frame.rowNames[1]:SetText(frame.inlineSource and L.ROW_SEARCH or L.ROW_CLASS)
+    frame.search:SetWidth(frame.inlineSource and WIDTH - 2 * PAD - LABEL_W or 170)
+    if frame.inlineSource then
+        Layouts.PortraitControls(frame)
+    else
+        local x = flow({ frame.classChip }, frame.body, PAD + LABEL_W, rowY(1)) + 6
+        if tiers() then
+            local group = frame.tiers
+            group.class:SetText(className(class))
+            x = PAD + math.max(LABEL_W, group.class:GetStringWidth() + 12)
+            local right = flow(group.picks, frame.body, PAD, rowY(2), -1)
+            flow({ group.upgrades }, frame.body, right + 12, rowY(2))
+        end
+        flow(frame.specChips, frame.body, x, rowY(1), -1)
+    end
     frame.hereChip:SetShown(ns.Source.Here() ~= nil)
     frame.hereChip:Relabel()
     local right = flow(frame.sourceChips, frame.body, PAD + LABEL_W, rowY(2)) - CHIP_GAP
@@ -1279,8 +1285,9 @@ local function arrangeList(top, narrow)
     end
     frame.sort:SetWidth(narrow and 194 or 420)
     local sort = (tiers() or searching()) and sortChoice() or Filter.SortFor(sortChoice(), state.slot)
-    frame.sort.text:SetText(L.SORT_BY:format(L["SORT_" .. sort])
-        .. (not narrow and sort ~= sortChoice() and ("  " .. L.SORT_POINTS_SLOT) or ""))
+    local label = L.SORT_BY:format(L["SORT_" .. sort])
+    frame.sort.text:SetText(label .. (not narrow and sort ~= sortChoice() and ("  " .. L.SORT_POINTS_SLOT) or ""))
+    if frame.inlineSource and frame.sort.text:GetStringWidth() > 365 then frame.sort.text:SetText(label) end
     return narrow and NARROW_H or ROW_H
 end
 

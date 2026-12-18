@@ -944,15 +944,25 @@ do
         check("map in atlas", f.side.map:IsShown(), key == "ATLAS")
         check("caption on character", f.slots[1].caption:IsShown(), key == "SHADOW")
         check("chart in prism and shadow", f.chartTitle:IsShown(), key == "PRISM" or key == "SHADOW")
+        local parent = key == "SHADOW" and f.side or f.body
+        check("class picker over the portrait in Shadow", select(2, f.classChip:GetPoint("TOPLEFT")), parent)
+        check("specs follow class picker", select(2, f.specChips[1]:GetPoint("TOPLEFT")), parent)
+        if key == "SHADOW" then
+            local entry = { item = { id = 111, failed = true }, drops = {}, slot = Rules.SLOT.TRINKET }
+            ns.Layouts.Preview(f, entry)
+            check("unknown item has a name fallback", f.side.name:GetText(), ns.L.ITEM_ID:format(111))
+            check("preview ends loading", f.side.score:GetText(), ns.L.NO_DATA)
+            check("unknown item has no invented losses", f.side.stats[1]:IsShown(), false)
+        end
         local row = f.list.rows[2]
         row:GetScript("OnEnter")(row)
         check("hover previews second item", f.side.entry, row.entry)
         row:GetScript("OnLeave")(row)
     end
     local best = {}
-    local upgrades = Filter.Run(Filter.Options({ better = true, alternatives = false }))
+    local upgrades = Filter.Run(Filter.Options({ better = true, alternatives = true }))
     for _, e in ipairs(upgrades) do
-        if e.verdict == "UPGRADE" then best[e.slot.key] = math.max(best[e.slot.key] or 0, e.delta) end
+        if e.delta and e.delta > 0 then best[e.slot.key] = math.max(best[e.slot.key] or 0, e.delta) end
     end
     check("example has upgrades", next(best) ~= nil, true)
     for _, b in ipairs(f.slots) do
@@ -1688,6 +1698,28 @@ do
     check("shadow: Spell Mastery listed against Felcloth", gloves and gloves.verdict, "ALT")
     check("shadow: 9 spell damage, 10 intellect, 2% crit", gloves and near(gloves.points, 39.32), true)
     check("shadow: ahead even without its own kit", gloves and near(gloves.delta, 1.32), true)
+    -- Both slots have a positive point delta but less raw damage than the worn piece.
+    M.items[99031] = item("Worn shoulders", 3, 60, 55, "INVTYPE_SHOULDER", 4, 1, { [DMG] = 20 })
+    M.items[99032] = item("Hit shoulders", 4, 65, 60, "INVTYPE_SHOULDER", 4, 1,
+        { [DMG] = 18, ITEM_MOD_CRIT_RATING_SHORT = 12 })
+    M.state.worn[3] = 99031
+    drops[2] = { item = 99032, raid = true, instance = "Raid" }
+    Source.ByItem = function(id) return { id == 99032 and drops[2] or drops[1] } end
+    local function gains(better, alternatives)
+        local opts = Filter.Options({ slot = "HANDS", better = better, alternatives = alternatives,
+            crafting = true, raids = true, roles = { CASTER = true } })
+        local rows, _, chart = Filter.Run(opts, "UPGRADES")
+        check("hand filter keeps shoulders out of the list", ids(rows)[99032], nil)
+        return chart
+    end
+    for _, chart in ipairs({gains(true, true), gains(false, false)}) do
+        check("gloves show the point gain", chart.HANDS and near(chart.HANDS.score, 1.32), true)
+        check("gloves remain an alternative", chart.HANDS and chart.HANDS.verdict, "ALT")
+        check("shoulders also gain points", chart.SHOULDER and chart.SHOULDER.score > 0, true)
+        check("shoulder alternative with gloves selected", chart.SHOULDER and chart.SHOULDER.verdict, "ALT")
+    end
+    check("upgrades only hides both alternatives", next(gains(true, false)), nil)
+    M.items[99031], M.items[99032] = nil, nil
     Source.Drops, Source.ByItem = oldDrops, oldByItem
     M.state.worn, M.state.carried = oldWorn, oldCarried
     IsPlayerSpell = nil
