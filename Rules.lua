@@ -45,43 +45,43 @@ for class, specs in pairs(Rules.SPECS) do
     Rules.CLASS_ROLES[class] = list
 end
 
--- A spec's weights per point, from wowsims (github.com/wowsims/forever, MIT, as of 2026-11-22):
--- the EP of its presets (ui/specs/*/presets.ts, druid/feral_ep.ts; several of a spec averaged)
+-- A spec's weights per point, from wowsims (github.com/wowsims/forever, MIT, 50a41dde, 2026-12-18):
+-- the EP of its presets (ui/specs/*/presets.ts, druid/feral_ep.ts, druid/feralbear/ep.ts)
 -- or, where it has none, simulated with its own sim on its test setups (mage, warlock: DPS EP;
 -- protection paladin: threat EP; 60000 iterations). Put on our scale (healing, spell damage,
 -- stamina or agility 1; melee attack power 0.5) and our stats: haste, expertise, armour
--- penetration and school damage have none; generic attack power counts for hunters as ranged
--- too (wowsims' Pawn export). The priest healers' are set by hand there (no healing sim).
+-- penetration and spell piercing have none. Generic attack power counts for hunters as ranged
+-- too (wowsims' Pawn export). The priest healers' are set by hand there.
 -- They replace the role's weights. Without: holy paladins, restoration shamans and druids.
 Rules.SPEC_WEIGHTS = {
     ["WARRIOR:ARMS"] = { STR = 1.1, AGI = 0.88, AP = 0.5, DPS = 8.36, HIT = 2.52, CRIT = 1.16 },
     ["WARRIOR:FURY"] = { STR = 1.1, AGI = 0.85, AP = 0.5, DPS = 6.29, ODPS = 1.33, HIT = 0.84, CRIT = 1.13 },
-    ["WARRIOR:PROT"] = { STA = 1, STR = 0.54, AGI = 0.53, AP = 0.23, DPS = 1.25, HIT = 0.04, CRIT = 0.37, DEF = 0.43, DODGE = 0.23, PARRY = 0.21, BLOCKVAL = 0.6, ARMOR = 0.05 },
-    ["PALADIN:PROT"] = { SPELLDMG = 1, MP5 = 0.12, INT = 0.08, STA = 0.05, STR = 0.45, AGI = 0.31, AP = 0.19, HIT = 1.89, CRIT = 0.63, DEF = 0.19, DODGE = 0.2, PARRY = 0.08, BLOCK = 0.75 },
-    ["PALADIN:HOLYSHOCK"] = { SPELLDMG = 2.89, MP5 = 0.01, INT = 2.27, STR = 1.25, AGI = 1.55, AP = 0.5, DPS = 6.52, HIT = 5.12, CRIT = 2.33 },
-    ["PALADIN:UNSEALED"] = { SPELLDMG = 1.18, MP5 = 0.12, INT = 1.03, STR = 1.2, AGI = 1.11, AP = 0.5, DPS = 6.92, HIT = 3.42, CRIT = 1.54 },
-    ["HUNTER:TURRET"] = { MP5 = 0.41, INT = 0.64, AGI = 1, AP = 0.34, RAP = 0.34, RDPS = 3.29, HIT = 1.26, RHIT = 1.26, CRIT = 0.87, RCRIT = 0.87 },
-    ["HUNTER:WEAVE"] = { MP5 = 0.12, INT = 0.44, STR = 0.22, AGI = 1, AP = 0.4, RAP = 0.2, DPS = 2.93, RDPS = 1.69, HIT = 1.43, RHIT = 1.43, CRIT = 0.83, RCRIT = 0.83 },
-    ["HUNTER:MELEE"] = { MP5 = 0.31, INT = 0.94, STR = 0.55, AGI = 1.35, AP = 0.7, RAP = 0.2, DPS = 6.54, ODPS = 1.59, RDPS = 0.36, HIT = 3.34, CRIT = 1.35 },
+    ["WARRIOR:PROT"] = { STA = 1, STR = 0.54, AGI = 0.51, AP = 0.23, DPS = 1.21, HIT = 0.05, CRIT = 0.38, DEF = 0.41, DODGE = 0.1, PARRY = 0.13, BLOCKVAL = 0.69, ARMOR = 0.07 },
+    ["PALADIN:PROT"] = { SPELLDMG = 1, MP5 = 0.1, INT = 0.05, STA = 0.1, STR = 0.49, AGI = 0.3, AP = 0.21, HIT = 1.99, CRIT = 0.71, DEF = 0.19, DODGE = 0.21, PARRY = 0.09, BLOCK = 0.71 },
+    ["PALADIN:HOLYSHOCK"] = { SPELLDMG = 1.235, MP5 = 0.01, INT = 0.89, STR = 1.2, AGI = 0.95, AP = 0.5, DPS = 7.01, HIT = 3.62, CRIT = 1.5 },
+    ["PALADIN:UNSEALED"] = { SPELLDMG = 0.975, MP5 = 0.01, INT = 0.74, STR = 1.2, AGI = 0.95, AP = 0.5, DPS = 7.07, HIT = 3.88, CRIT = 1.37 },
+    ["HUNTER:TURRET"] = { MP5 = 0.66, INT = 0.81, SPI = 0.21, AGI = 1, AP = 0.34, RAP = 0.34, RDPS = 3.29, HIT = 1.32, RHIT = 1.32, CRIT = 0.87, RCRIT = 0.87 },
+    ["HUNTER:WEAVE"] = { MP5 = 0.1, INT = 0.44, SPI = 0.03, STR = 0.22, AGI = 1, AP = 0.39, RAP = 0.19, DPS = 2.93, RDPS = 1.63, HIT = 1.43, RHIT = 1.43, CRIT = 0.83, RCRIT = 0.83 },
+    ["HUNTER:MELEE"] = { MP5 = 0.32, INT = 1.01, STR = 0.56, AGI = 1.47, AP = 0.71, RAP = 0.21, DPS = 6.62, ODPS = 1.59, RDPS = 0.34, HIT = 3.41, CRIT = 1.66 },
     ["ROGUE:ASSA"] = { STA = 0.01, STR = 0.55, AGI = 1.03, AP = 0.5, DPS = 4.22, ODPS = 2.08, HIT = 1.4, CRIT = 1.01 },
     ["ROGUE:COMBAT"] = { STA = 0.01, STR = 0.55, AGI = 0.98, AP = 0.5, DPS = 5.19, ODPS = 1.48, HIT = 1.19, CRIT = 0.84 },
     ["ROGUE:SUB"] = { STA = 0.01, STR = 0.55, AGI = 0.96, AP = 0.5, DPS = 5.24, ODPS = 1.14, HIT = 1.06, CRIT = 0.81 },
     ["PRIEST:DISC"] = { HEAL = 1, MP5 = 0.3, INT = 0.2, SPI = 0.12, CRIT = 0.59, SCRIT = 0.59 },
     ["PRIEST:HOLY"] = { HEAL = 1, MP5 = 0.6, INT = 0.32, SPI = 0.28, CRIT = 0.27, SCRIT = 0.27 },
-    ["PRIEST:SHADOW"] = { SPELLDMG = 1, INT = 0.24, SPI = 0.01, HIT = 1.14, SHIT = 1.14, CRIT = 0.84, SCRIT = 0.84 },
+    ["PRIEST:SHADOW"] = { SPELLDMG = 1, MP5 = 0.01, INT = 0.26, HIT = 1.2, SHIT = 1.2, CRIT = 0.99, SCRIT = 0.99 },
     ["SHAMAN:ELE"] = { SPELLDMG = 1, MP5 = 0.04, INT = 0.19, SPI = 0.02, HIT = 1.18, SHIT = 1.18, CRIT = 0.61, SCRIT = 0.61 },
-    ["SHAMAN:ENH"] = { SPELLDMG = 0.64, INT = 0.99, STR = 1.1, AGI = 0.66, AP = 0.5, DPS = 7.09, HIT = 2.6, CRIT = 1.21 },
-    ["DRUID:BALANCE"] = { SPELLDMG = 1, MP5 = 0.07, INT = 0.24, HIT = 1.46, SHIT = 1.46, CRIT = 0.76, SCRIT = 0.76 },
-    ["DRUID:CAT"] = { STR = 1.22, AGI = 1.34, AP = 0.5, FAP = 0.5, DPS = 4.39, HIT = 1.07, CRIT = 1.04 },
-    ["DRUID:BEAR"] = { STA = 1, STR = 0.48, AGI = 0.43, AP = 0.22, FAP = 0.22, DPS = 3.08, HIT = 0.69, CRIT = 0.36, DEF = 0.87, DODGE = 0.11, ARMOR = 0.17 },
-    ["MAGE:ARCANE"] = { SPELLDMG = 1, MP5 = 0.31, INT = 0.81, SPI = 0.34, HIT = 1.49, SHIT = 1.49, CRIT = 0.63, SCRIT = 0.63 },
-    ["MAGE:FIRE"] = { SPELLDMG = 1, MP5 = 0.11, INT = 0.35, SPI = 0.06, HIT = 1.49, SHIT = 1.49, CRIT = 0.73, SCRIT = 0.73 },
-    ["MAGE:FROST"] = { SPELLDMG = 1, MP5 = 0.76, INT = 0.5, SPI = 0.3, HIT = 1.52, SHIT = 1.52, CRIT = 0.59, SCRIT = 0.59 },
-    ["MAGE:FFB"] = { SPELLDMG = 1, MP5 = 0.04, INT = 0.11, SPI = 0.1, HIT = 1.44, SHIT = 1.44, CRIT = 0.78, SCRIT = 0.78 },
-    ["WARLOCK:AFF"] = { SPELLDMG = 1, MP5 = 0.17, INT = 0.26, HIT = 0.7, SHIT = 0.7, CRIT = 0.67, SCRIT = 0.67 },
-    ["WARLOCK:DEMO"] = { SPELLDMG = 1, MP5 = 0.28, INT = 0.31, SPI = 0.07, HIT = 1.35, SHIT = 1.35, CRIT = 0.62, SCRIT = 0.62 },
-    ["WARLOCK:DESTRO"] = { SPELLDMG = 1, MP5 = 0.27, INT = 0.29, SPI = 0.11, HIT = 1.02, SHIT = 1.02, CRIT = 0.62, SCRIT = 0.62 },
-    ["WARLOCK:SMRUIN"] = { SPELLDMG = 1, MP5 = 0.25, INT = 0.31, SPI = 0.07, HIT = 0.97, SHIT = 0.97, CRIT = 0.77, SCRIT = 0.77 },
+    ["SHAMAN:ENH"] = { SPELLDMG = 0.69, INT = 1.1, SPI = 0.14, STR = 1.1, AGI = 0.77, AP = 0.5, DPS = 7.22, HIT = 3.85, CRIT = 1.46 },
+    ["DRUID:BALANCE"] = { SPELLDMG = 1, MP5 = 0.08, INT = 0.23, SPI = 0.02, HIT = 1.15, SHIT = 1.15, CRIT = 0.72, SCRIT = 0.72 },
+    ["DRUID:CAT"] = { MP5 = 0.15, INT = 0.1, SPI = 0.04, STR = 1.22, AGI = 1.38, AP = 0.5, FAP = 0.5, DPS = 4.43, HIT = 1.17, CRIT = 1.08 },
+    ["DRUID:BEAR"] = { STA = 1, STR = 0.41, AGI = 0.4, AP = 0.19, FAP = 0.19, DPS = 2.63, HIT = 0.66, CRIT = 0.31, DEF = 1.68, DODGE = 0.2, ARMOR = 0.18 },
+    ["MAGE:ARCANE"] = { SPELLDMG = 1, MP5 = 0.35, INT = 0.98, SPI = 0.28, HIT = 1.46, SHIT = 1.46, CRIT = 0.69, SCRIT = 0.69 },
+    ["MAGE:FIRE"] = { SPELLDMG = 1, MP5 = 0.22, INT = 0.42, SPI = 0.1, HIT = 1.58, SHIT = 1.58, CRIT = 0.75, SCRIT = 0.75 },
+    ["MAGE:FROST"] = { SPELLDMG = 1, MP5 = 0.84, INT = 0.55, SPI = 0.3, HIT = 1.46, SHIT = 1.46, CRIT = 0.59, SCRIT = 0.59 },
+    ["MAGE:FFB"] = { SPELLDMG = 1, MP5 = 0.11, INT = 0.13, SPI = 0.01, HIT = 1.38, SHIT = 1.38, CRIT = 0.78, SCRIT = 0.78 },
+    ["WARLOCK:AFF"] = { SPELLDMG = 1, MP5 = 0.11, INT = 0.26, HIT = 0.65, SHIT = 0.65, CRIT = 0.77, SCRIT = 0.77 },
+    ["WARLOCK:DEMO"] = { SPELLDMG = 1, MP5 = 0.35, INT = 0.35, SPI = 0.09, HIT = 1.35, SHIT = 1.35, CRIT = 0.75, SCRIT = 0.75 },
+    ["WARLOCK:DESTRO"] = { SPELLDMG = 1, MP5 = 0.31, INT = 0.34, SPI = 0.12, HIT = 1.12, SHIT = 1.12, CRIT = 0.72, SCRIT = 0.72 },
+    ["WARLOCK:SMRUIN"] = { SPELLDMG = 1, MP5 = 0.3, INT = 0.34, SPI = 0.13, HIT = 1, SHIT = 1, CRIT = 0.8, SCRIT = 0.8 },
 }
 
 -- Specs that may be weighed the Loot Finder's own way instead (ForeverLootFinderDB.weightSource
@@ -176,7 +176,6 @@ Rules.PROFILES = {
         want = set({ "HEAL", "MP5", "INT", "SPI" }), exclude = set(PHYSICAL), main = "HEAL",
     },
     CASTER = {
-        -- Damage casters do not run dry in a fight worth gearing for: no points for mana regeneration.
         weights = { SPELLDMG = 1, HIT = 1.2, SHIT = 1.2, CRIT = 0.7, SCRIT = 0.7, INT = 0.4, STA = 0.2, SPI = 0.1, MP5 = 0 },
         want = set({ "SPELLDMG", "HIT", "SHIT", "CRIT", "SCRIT", "INT" }), exclude = set(PHYSICAL), main = "SPELLDMG",
         healingItemsOut = true,
@@ -217,7 +216,7 @@ Rules.CLASS_PROFILES = {
     DRUID = {
         HEAL = { weights = { SPI = 0.7, INT = 0.25 } },
         TANK = { want = { AGI = true, FAP = true, PARRY = false, BLOCK = false, BLOCKVAL = false } },
-        MELEE = { want = { FAP = true } },
+        MELEE = { want = { FAP = true }, exclude = { MP5 = false } },
     },
     PALADIN = {
         TANK = { weights = { SPELLDMG = 0.3, INT = 0.2, MP5 = 0.5 }, exclude = HYBRID, healingItemsOut = true },
@@ -239,8 +238,7 @@ Rules.CLASS_PROFILES = {
 -- Per spec: stats wanted beyond its role's (weaving hunters swing a strength two-hander).
 Rules.SPEC_WANT = { ["HUNTER:WEAVE"] = { STR = true, DPS = true } }
 
-local profiles, defaults, dynamics = {}, {}, {}
-local dynamic
+local profiles, defaults = {}, {}
 
 -- The player's own weights (options, "Advanced"): ForeverLootFinderDB.weights["CLASS:SPEC"] = { stat = weight },
 -- only those that differ from the default.
@@ -310,7 +308,7 @@ function Rules.SetWeight(class, id, stat, weight)
         db.weights[key] = nil
     end
     if not next(db.weights) then db.weights = nil end
-    profiles, dynamics = {}, {}
+    profiles = {}
 end
 
 -- Whether a spec is weighed the Loot Finder's own way (Rules.CLASSIC) instead of wowsims'.
@@ -325,7 +323,7 @@ function Rules.SetSource(class, id, classic)
     db.weightSource = db.weightSource or {}
     db.weightSource[tostring(class) .. ":" .. id] = classic and "CLASSIC" or nil
     if not next(db.weightSource) then db.weightSource = nil end
-    profiles, defaults, dynamics = {}, {}, {}
+    profiles, defaults = {}, {}
 end
 
 -- Whether the player weighs the spec of this class and role differently.
@@ -334,7 +332,7 @@ function Rules.HasCustom(class, role) return custom(class, Rules.Spec(class, rol
 -- All of the player's weights back to the defaults.
 function Rules.ResetWeights()
     ns.DB().weights = nil
-    profiles, dynamics = {}, {}
+    profiles = {}
 end
 
 -- Talents that add hit to one school's spells (spell modifiers: GetSpellHitModifier leaves them out;
@@ -357,163 +355,75 @@ function Rules.SchoolHitTalent(school)
     return hit
 end
 
--- A dual-wielder's hit past the cap still lands white swings (their miss chance is 27%): what a
--- point of it is worth, wowsims Forever's post-cap value on this scale (attack power 0.5).
--- shortcut: no limit at 27% and Enhancement's lower value past 20% left out; gear does not get there.
-Rules.DUAL_WIELD_HIT = { ROGUE = 1.53, ["WARRIOR:FURY"] = 0.29, ["SHAMAN:ENH"] = 1.12 }
-
--- Hit and crit of the player's own damage roles follow the character (option "dynamic"):
--- what 1% is worth in the role's damage stat (spell power, attack power) at today's
--- damage, crit and hit, and hit only up to the cap against a raid boss (three levels up).
--- Each role: its damage stat, hit and crit keys, the cap in percent and the combat ratings.
--- Caps as wowsims Forever has them (spells 17 %, melee and ranged 8 %); dual-wielders past it: DUAL_WIELD_HIT.
-Rules.DYNAMIC = {
-    CASTER = { unit = "SPELLDMG", hit = { "HIT", "SHIT" }, crit = { "CRIT", "SCRIT" }, cap = 17, crHit = 8, crCrit = 11 },
-    MELEE = { unit = "AP", hit = { "HIT" }, crit = { "CRIT" }, cap = 8, crHit = 6, crCrit = 9 },
-    RANGED = { unit = "RAP", hit = { "HIT", "RHIT" }, crit = { "CRIT", "RCRIT" }, cap = 8, crHit = 7, crCrit = 10 },
-}
--- A value the game gives, nothing when there is no such function or Forever keeps it secret
--- (in combat): then `hidden` is set and ReadChar keeps the last stand it could read.
-local hidden
-local function pass(...)
-    for i = 1, select("#", ...) do
-        if issecretvalue and issecretvalue((select(i, ...))) then
-            hidden = true
-            return
-        end
-    end
-    return ...
-end
-local function read(f, ...)
-    if f then return pass(f(...)) end
-end
-
--- The caster's main nuke per school (GetSpellBonusDamage index: 3 fire, 4 nature, 5 frost, 6 shadow,
--- 7 arcane) and its spell power coefficient; the damage comes from the highest rank known, as the
--- game describes it (Forever's text holds the spell power from items and buffs already). Among several,
--- those of the spec's schools first, then the school with the most spell power.
-Rules.CASTER_SPELLS = {
-    MAGE = { { 116, 5, 0.814 }, { 133, 3, 1.0 } },          -- Frostbolt, Fireball
-    WARLOCK = { { 686, 6, 0.857 }, { 5676, 3, 0.429 } },   -- Shadow Bolt, Searing Pain
-    PRIEST = { { 8092, 6, 0.429 } },                       -- Mind Blast
-    DRUID = { { 2912, 7, 1.0 }, { 5176, 4, 0.571 } },      -- Starfire, Wrath
-    SHAMAN = { { 403, 4, 0.794 } },                        -- Lightning Bolt
-}
-
-local SCHOOL_INDEX = { FIRE = 3, NATURE = 4, FROST = 5, SHADOW = 6, ARCANE = 7 }
-
--- The damage range in a spell's text ("1,047 to 1,229 Frost damage": no thousands separator).
-function Rules.DamageRange(text)
-    local plain = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("(%d)[,.](%d%d%d)", "%1%2")
-    local lo, hi = plain:match("(%d+)%s+%a+%s+(%d+)")
-    return tonumber(lo), tonumber(hi)
-end
-
--- The class's nuke for a spec: its whole damage in spell power (the described damage over the
--- coefficient) and its school; nil when none is known or its text is not loaded yet.
-function Rules.Nuke(class, spec)
-    local mine = {}
-    for school in pairs(spec and Rules.SpecSchools(class, spec) or {}) do mine[SCHOOL_INDEX[school] or 0] = true end
-    local best
-    for _, s in ipairs(Rules.CASTER_SPELLS[class] or {}) do
-        local info = C_Spell and C_Spell.GetSpellInfo(s[1])
-        local top = info and C_Spell.GetSpellInfo(info.name)   -- by name: the highest rank known
-        local text = top and read(C_Spell.GetSpellDescription, top.spellID) or ""
-        local lo, hi = Rules.DamageRange(text)
-        local sp = read(GetSpellBonusDamage, s[2]) or 0
-        local own = mine[s[2]] == true
-        if lo and (not best or (own and not best.own) or (own == best.own and sp > best.sp)) then
-            best = { school = s[2], sp = sp, damage = (lo + hi) / 2 / s[3], own = own }
-        end
-    end
-    return best
-end
-
--- A crit's damage over a hit's: spells 1.5, attacks 2 (wowsims, sim/core/spell.go). Talents that
--- add the whole bonus again make a spell's 2 (Ruin there; Ice Shards, Elemental Fury, Vengeance
--- as Classic's talent texts say).
-Rules.CRIT_DAMAGE = { CASTER = 1.5, MELEE = 2, RANGED = 2 }
-Rules.SPEC_CRIT_DAMAGE = { ["MAGE:FROST"] = 2, ["WARLOCK:DESTRO"] = 2, ["WARLOCK:SMRUIN"] = 2, ["SHAMAN:ELE"] = 2,
-    ["DRUID:BALANCE"] = 2 }
-
--- Specs whose hit and crit the white swing or the shot does not measure (spells and weaving
--- carry their damage): their wowsims weights stay, only the hit cap applies.
-Rules.DYNAMIC_FIXED = { ["PALADIN:HOLYSHOCK"] = true, ["PALADIN:UNSEALED"] = true, ["SHAMAN:ENH"] = true,
-    ["HUNTER:WEAVE"] = true, ["HUNTER:MELEE"] = true, ["DRUID:CAT"] = true }
-
--- Rating per percent at level 60 (wowsims, sim/core/base_stats_auto_gen.go); for hit and crit
--- only without own rating to measure by.
+-- Rating per percent at level 60 (wowsims, sim/core/base_stats_auto_gen.go).
 Rules.RATING_PER_PCT = { HIT = 10, CRIT = 14, DODGE = 12, PARRY = 15, BLOCK = 5 }
-local RATING_PER_PCT = { hit = Rules.RATING_PER_PCT.HIT, crit = Rules.RATING_PER_PCT.CRIT }
 
--- The rating that makes one percent: measured on the character, else the usual.
-local function perPct(cr, fallback)
-    local r, b = read(GetCombatRating, cr) or 0, read(GetCombatRatingBonus, cr) or 0
-    return (r > 0 and b > 0) and r / b or fallback
+-- Rotation weights stay fixed. Only the room for more hit depends on the character.
+-- Combat rating indices and the raid boss caps in percent.
+local caps = {
+    CASTER = { hit = { HIT = true, SHIT = true }, cap = 17, crHit = 8, crCrit = 11 },
+    MELEE = { hit = { HIT = true }, cap = 8, crHit = 6, crCrit = 9 },
+    RANGED = { hit = { HIT = true, RHIT = true }, cap = 8, crHit = 7, crCrit = 10 },
+}
+
+-- Rating between the melee cap and each subsequent cap, at that interval's weight
+-- (wowsims ui/specs/*/spec.ts, attack power = 0.5).
+local dualWield = {
+    ROGUE = { { cap = 27, weight = 1.53 } },
+    ["WARRIOR:FURY"] = { { cap = 27, weight = 0.285 } },
+    ["SHAMAN:ENH"] = { { cap = 20, weight = 1.12 }, { cap = 27, weight = 0.865 } },
+}
+
+local hidden
+local function read(f, ...)
+    if not f then return end
+    local value = f(...)
+    if issecretvalue and issecretvalue(value) then
+        hidden = true
+        return
+    end
+    return value
 end
 
--- The player's damage, hit and crit per damage role, read fresh (each search); nil: fixed weights.
+local function perPct(cr, bonus, fallback)
+    local rating = read(GetCombatRating, cr) or 0
+    return rating > 0 and bonus > 0 and rating / bonus or fallback
+end
+
+-- Read once per search. Keep the last complete snapshot when combat hides a value.
 function Rules.ReadChar()
-    local last, lastDynamics = Rules.char, dynamics
-    Rules.char, dynamics, hidden = nil, {}, false
-    if not (ns.Settings and ns.Settings.Get("dynamic")) or not GetCombatRatingBonus then return end
-    local _, class = UnitClass("player")
-    local caster = Rules.Spec(class, "CASTER")
-    local nuke = Rules.Nuke(class, caster.role == "CASTER" and caster.id or nil)
-    local speed = read(UnitAttackSpeed, "player") or 2
-    local min, max = read(UnitDamage, "player")
-    local rSpeed, rMin, rMax = read(UnitRangedDamage, "player")
-    -- Whole damage in the role's stat: a swing is worth its damage as attack power over 14 per second.
-    local base = {
-        CASTER = nuke and nuke.damage or 0,
-        MELEE = ((min or 0) + (max or 0)) / 2 * 14 / speed,
-        RANGED = (rSpeed or 0) > 0 and ((rMin or 0) + (rMax or 0)) / 2 * 14 / rSpeed or 0,
-    }
-    local hitMod = { CASTER = GetSpellHitModifier, MELEE = GetHitModifier, RANGED = GetRangedHitModifier }
-    local schoolHit = Rules.SchoolHitTalent(nuke and nuke.school)
-    local critNow = { CASTER = GetSpellCritChance, MELEE = GetCritChance, RANGED = GetRangedCritChance }
-    Rules.char = { class = class, dualWield = read(OffhandHasWeapon) == true }
-    for role, d in pairs(Rules.DYNAMIC) do
-        local spec = Rules.Spec(class, role).id
-        local m = Rules.SPEC_CRIT_DAMAGE[class .. ":" .. spec] or Rules.CRIT_DAMAGE[role]
-        local hit = (read(GetCombatRatingBonus, d.crHit) or 0) + (read(hitMod[role]) or 0)
-            + (role == "CASTER" and schoolHit or 0)
-        local crit = (read(critNow[role], nuke and nuke.school) or 0) / 100   -- spell crit of the nuke's school
-        local hitPerPct, critPerPct = perPct(d.crHit, RATING_PER_PCT.hit), perPct(d.crCrit, RATING_PER_PCT.crit)
-        Rules.char[role] = {
-            hitPct = hit, missing = math.max(0, d.cap - hit),
-            over = (hit - d.cap) * hitPerPct,                       -- rating over the cap (negative: missing)
-            -- 1% more hit: one hit in (99% - what is missing) more; 1% crit: (m - 1) of a hit more in 1 + crit (m - 1).
-            hitValue = base[role] * 0.01 / (0.99 - math.max(0, d.cap - hit) / 100),
-            critValue = base[role] * 0.01 * (m - 1) / (1 + crit * (m - 1)),
-            hitPerPct = hitPerPct, critPerPct = critPerPct,
-        }
+    if not (ns.Settings and ns.Settings.Get("dynamic") and GetCombatRatingBonus) then
+        Rules.char = nil
+        return
     end
-    if hidden then Rules.char, dynamics = last, lastDynamics end
+    hidden = false
+    local _, class = UnitClass("player")
+    local char = { class = class }
+    local modifiers = { CASTER = GetSpellHitModifier, MELEE = GetHitModifier, RANGED = GetRangedHitModifier }
+    for _, role in ipairs(Rules.CLASS_ROLES[class] or {}) do
+        local d = caps[role]
+        if d then
+            local spec = Rules.Spec(class, role).id
+            local bonus = read(GetCombatRatingBonus, d.crHit) or 0
+            local hit = bonus + (read(modifiers[role]) or 0)
+            if class == "PRIEST" and spec == "SHADOW" then hit = hit + Rules.SchoolHitTalent(6) end
+            local perHit = perPct(d.crHit, bonus, Rules.RATING_PER_PCT.HIT)
+            local critBonus = read(GetCombatRatingBonus, d.crCrit) or 0
+            local tiers = role == "MELEE" and read(OffhandHasWeapon) and (dualWield[class] or dualWield[class .. ":" .. spec])
+            char[role] = {
+                hit = d.hit, missing = math.max(0, d.cap - hit), over = (hit - d.cap) * perHit,
+                hitPerPct = perHit, critPerPct = perPct(d.crCrit, critBonus, Rules.RATING_PER_PCT.CRIT),
+                tiers = tiers, cap = d.cap,
+            }
+        end
+    end
+    if not hidden then Rules.char = char end
 end
 
--- The dynamic hit and crit weights of a role for a class, nil when fixed: another class
--- (a twink in the list), healers and tanks, or the option off. Own weights stay the player's.
-function dynamic(class, role)
-    local c, d = Rules.char, Rules.DYNAMIC[role]
-    if not (c and d and c[role] and c.class == class and (c[role].hitValue or 0) > 0) then return nil end
-    local spec = Rules.Spec(class, role).id
-    local key = class .. ":" .. spec
-    if dynamics[key] ~= nil then return dynamics[key] or nil end
-    local p, own, ch = Rules.Profile(class, role), custom(class, spec) or {}, c[role]
-    local unit = p.weights[d.unit] or 0
-    local w = { hit = {}, weights = {}, over = ch.over, char = ch,
-        postHit = role == "MELEE" and c.dualWield and (Rules.DUAL_WIELD_HIT[key] or Rules.DUAL_WIELD_HIT[class]) or nil }
-    local fixed = Rules.DYNAMIC_FIXED[key]
-    for _, k in ipairs(d.hit) do
-        w.hit[k] = true
-        w.weights[k] = own[k] or fixed and (p.weights[k] or 0) or ch.hitValue * unit / ch.hitPerPct
-    end
-    for _, k in ipairs(d.crit) do w.weights[k] = own[k] or fixed and (p.weights[k] or 0) or ch.critValue * unit / ch.critPerPct end
-    dynamics[key] = unit > 0 and w or false
-    return dynamics[key] or nil
+function Rules.Dynamic(class, role)
+    local c = Rules.char
+    if c and c.class == class then return c[role] end
 end
-Rules.Dynamic = dynamic
 
 -- The weighable stats in the options' order.
 Rules.WEIGHT_KEYS = { "HEAL", "SPELLDMG", "MP5", "INT", "SPI", "STA", "STR", "AGI", "AP", "RAP", "FAP", "DPS", "ODPS", "RDPS",
@@ -703,9 +613,9 @@ Rules.SPEC_SCHOOLS = {
     ["WARLOCK:AFF"] = { SHADOW = 1 }, ["WARLOCK:DEMO"] = { SHADOW = 1 }, ["WARLOCK:DESTRO"] = { SHADOW = 1, FIRE = 1 },
     ["WARLOCK:SMRUIN"] = { SHADOW = 1 },
     ["PRIEST:SHADOW"] = { SHADOW = 1 },
-    ["DRUID:BALANCE"] = { ARCANE = 0.68, NATURE = 0.32 },
-    ["SHAMAN:ELE"] = { NATURE = 1 }, ["SHAMAN:ENH"] = { NATURE = 1 },
-    ["PALADIN:PROT"] = { HOLY = 1 }, ["PALADIN:HOLYSHOCK"] = { HOLY = 1 }, ["PALADIN:UNSEALED"] = { HOLY = 1 },
+    ["DRUID:BALANCE"] = { ARCANE = 0.62, NATURE = 0.38 },
+    ["SHAMAN:ELE"] = { NATURE = 0.69, FIRE = 0.31 }, ["SHAMAN:ENH"] = { NATURE = 0.5, FIRE = 0.5 },
+    ["PALADIN:PROT"] = { HOLY = 1 }, ["PALADIN:HOLYSHOCK"] = { HOLY = 2.06 / 2.47 }, ["PALADIN:UNSEALED"] = { HOLY = 1.59 / 1.95 },
 }
 function Rules.SpecSchools(class, id) return Rules.SPEC_SCHOOLS[tostring(class) .. ":" .. id] end
 
@@ -719,41 +629,66 @@ local function schoolDamage(p, stats)
     return best
 end
 
--- What the points are made of: { { key, points } }, unsorted. With dynamic weights hit counts
--- only up to the cap: room is the hit rating the item can still use (nil: the item is worn,
--- its own hit is part of today's and only what is over the cap is lost).
--- Melee and ranged crit and hit ("Equip:" auras, Blackhand's Breadth): crit and hit to whom does not
--- exclude them (casters and healers do: their crit and hit are spells' too).
+-- A matching pair of physical and spell auras (e.g. Conviction's 2-piece)
+-- grants one generic bonus. A physical-only aura still excludes casters.
+local hitAndCrit = { "HIT", "CRIT" }
 local function physicalHits(p, stats)
-    if not (stats.MCRIT or stats.MHIT) or p.exclude.MCRIT then return stats end
+    if not (stats.MCRIT or stats.MHIT) then return stats end
     local out = {}
     for k, v in pairs(stats) do out[k] = v end
-    out.CRIT, out.HIT, out.MCRIT, out.MHIT = (out.CRIT or 0) + (out.MCRIT or 0), (out.HIT or 0) + (out.MHIT or 0), nil, nil
-    if out.CRIT == 0 then out.CRIT = nil end
-    if out.HIT == 0 then out.HIT = nil end
+    for _, key in ipairs(hitAndCrit) do
+        local melee, spell = "M" .. key, "S" .. key
+        if out[melee] then
+            local paired = out[melee] == out[spell]
+            if paired or not p.exclude[melee] then
+                out[key] = (out[key] or 0) + out[melee]
+                out[melee] = nil
+                if paired then out[spell] = nil end
+            end
+        end
+    end
     return out
 end
 
+-- Room is signed: below zero the slot starts above the first cap. For a worn
+-- item, subtract its own rating from today's total to find the same starting point.
+local function hitPoints(d, hit, room, weight)
+    if weight == 0 then return 0 end
+    room = room or hit - d.over
+    local counted = math.min(hit, math.max(0, room))
+    local points = counted * weight
+    if d.tiers then
+        for _, tier in ipairs(d.tiers) do
+            local limit = room + (tier.cap - d.cap) * d.hitPerPct
+            local through = math.min(hit, math.max(0, limit))
+            points = points + (through - counted) * tier.weight
+            counted = through
+        end
+    end
+    return points
+end
+
 local function parts(role, stats, class, room)
-    local p, d = Rules.Profile(class, role), dynamic(class, role)
+    local p, d = Rules.Profile(class, role), Rules.Dynamic(class, role)
     stats = physicalHits(p, stats)
-    local list, hit, key = {}, 0, nil
+    local list, hit, weightedHit = {}, 0, 0
     local school = schoolDamage(p, stats)
     if school > 0 and (p.weights.SPELLDMG or 0) > 0 then list[#list + 1] = { "SPELLDMG", school * p.weights.SPELLDMG } end
     for k, v in pairs(stats) do
-        local w = d and d.weights[k] or p.weights[k] or 0
-        if d and d.hit[k] then hit, key = hit + v, k
+        local w = p.weights[k] or 0
+        if d and d.hit[k] then hit, weightedHit = hit + v, weightedHit + v * w
         elseif w ~= 0 and v ~= 0 then list[#list + 1] = { k, v * w } end
     end
     -- Extra attacks (Hand of Justice: 3% of swings bring one more) as much as that many percent of hit.
     -- shortcut: an extra attack counts like any swing (it is a main-hand one) and the cap does not touch it.
     if (stats.EXTRA or 0) > 0 and not p.exclude.EXTRA then
-        local perPct = d and d.weights.HIT and d.char.hitPerPct * d.weights.HIT or (p.weights.HIT or 0) * Rules.RATING_PER_PCT.HIT
+        local perPct = (p.weights.HIT or 0) * (d and d.hitPerPct or Rules.RATING_PER_PCT.HIT)
         if perPct > 0 then list[#list + 1] = { "EXTRA", stats.EXTRA * perPct } end
     end
     if hit > 0 then
-        local counted = math.max(0, math.min(hit, room or hit - math.max(0, d.over)))
-        local points = counted * d.weights[key] + (hit - counted) * (d.postHit or 0)
+        -- Share the cap proportionally if the player gave the two ratings different weights.
+        local points = hitPoints(d, hit, room, weightedHit / hit)
+        local key = stats.HIT and "HIT" or stats.SHIT and "SHIT" or "RHIT"
         if points > 0 then list[#list + 1] = { key, points } end
     end
     return list
@@ -762,7 +697,7 @@ end
 -- The hit rating an item in a slot can still use for a role: what the worn one (the least of
 -- several) gives back, plus what is missing to the cap; nil without dynamic weights.
 function Rules.HitRoom(role, class, wornList)
-    local d = dynamic(class, role)
+    local d = Rules.Dynamic(class, role)
     if not d then return nil end
     local worn
     for _, w in ipairs(wornList or {}) do
@@ -771,7 +706,8 @@ function Rules.HitRoom(role, class, wornList)
         for k in pairs(d.hit) do h = h + (ws[k] or 0) end
         worn = math.min(worn or h, h)   -- shortcut: the ring or trinket least in hit, not the one replaced
     end
-    return math.max(0, (wornList and wornList.empty and 0 or worn or 0) - d.over)
+    local room = (wornList and wornList.empty and 0 or worn or 0) - d.over
+    return d.tiers and room or math.max(0, room)
 end
 
 -- An item's points and main stat for a role, fitting or not.

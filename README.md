@@ -27,10 +27,15 @@ Nothing is copied: the tables are read while playing.
 - **DungeonJournal** (required): its dungeons' quests and their reward items, the dungeon entrances on the world
   map, the bosses' model ids.
 
-Specs are judged by item stats (`Rules.lua`). Their default weights come from
-[wowsims](https://github.com/wowsims/forever) (MIT): its presets, or simulated with its sim where it has none
-(mages, warlocks, protection paladins); priest healers and tanks can use the Loot Finder's own instead. Items without plain stats are judged by their Use, Equip and Chance-on-hit
-texts (words per role, spell schools per class). Items the client does not know yet are left out until it does.
+The stat weights in `Rules.lua` use [WoWSims Forever](https://github.com/wowsims/forever/tree/50a41dde69561c2b34c49141a60b592b0ccd10bb) (MIT).
+Most specs use its presets. Mage and warlock weights come from DPS simulations and protection paladin weights
+from threat simulations. Holy paladins, restoration druids and restoration shamans use the addon's healing profiles.
+Priest healers and tanks can switch between sources.
+
+For your own DPS specs, the hit cap accounts for the gear you replace, including any set bonus you lose.
+The spec's weights for a point of hit below the cap and a point of crit stay the same throughout the rotation.
+Options → General → Advanced lets you turn the cap off or set custom weights.
+The filter checks effect text for items without plain stats and waits for the client to load missing item data.
 
 ## Development
 

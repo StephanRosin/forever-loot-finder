@@ -36,7 +36,7 @@ Settings.DEFAULTS = {
     dungeonUpgrades = true,     -- opens by itself
     dungeonAlternatives = false,
     advanced = false,           -- options: the page with the point weights
-    dynamic = true,             -- hit and crit weighed from the character (Rules.ReadChar)
+    dynamic = true,             -- apply the player hit cap (Rules.ReadChar)
 }
 
 Settings.RANGES = {

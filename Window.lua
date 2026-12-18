@@ -594,8 +594,9 @@ local function newRow(parent)
             if Rules.HasCustom(currentClass(), e.pointsRole) then GameTooltip:AddLine(L.POINTS_CUSTOM, 0.6, 0.6, 0.6) end
             local dyn = Rules.Dynamic(currentClass(), e.pointsRole)
             if dyn then
-                local unit = L["STAT_" .. Rules.DYNAMIC[e.pointsRole].unit]
-                GameTooltip:AddLine(L.POINTS_DYNAMIC:format(dyn.char.missing, dyn.char.hitValue, unit, dyn.char.critValue, unit),
+                local weights = Rules.Profile(currentClass(), e.pointsRole).weights
+                GameTooltip:AddLine(L.POINTS_DYNAMIC:format(dyn.missing,
+                    dyn.hitPerPct * (weights.HIT or 0), dyn.critPerPct * (weights.CRIT or 0)),
                     0.6, 0.6, 0.6, true)
             end
             if e.item.onUse then

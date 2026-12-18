@@ -718,7 +718,7 @@ do
     check("spec: another role weighed by its first spec", Rules.Spec("PRIEST", "CASTER").id, "SHADOW")
     Rules.Choose("WARRIOR", "PROT")
     check("spec: another class's, this session", next(Settings.Roles("WARRIOR")), "TANK")
-    check("spec: wowsims replace the role's weights", Rules.Profile("WARRIOR", "TANK").weights.DODGE, 0.23)
+    check("spec: wowsims replace the role's weights", Rules.Profile("WARRIOR", "TANK").weights.DODGE, 0.1)
     check("spec: not simulated keeps the role's (holy paladin)", Rules.Profile("PALADIN", "HEAL").weights.INT, 0.9)
     check("spec: melee hunters", Rules.CLASS_ROLES.HUNTER[2], "MELEE")
     check("spec: melee hunters keep mp5", Rules.ForRole("MELEE", { AGI = 10, MP5 = 4 }, "HUNTER"), true)
@@ -728,7 +728,7 @@ do
     for class, specs in pairs(Rules.SPECS) do for _, sp in ipairs(specs) do known[class .. ":" .. sp.id] = sp.role end end
     for _, k in ipairs(Rules.WEIGHT_KEYS) do isKey[k] = true end
     local ANCHOR = { HEAL = { "HEAL", 1 }, CASTER = { "SPELLDMG", 1 }, MELEE = { "AP", 0.5 }, RANGED = { "AGI", 1 }, TANK = { "STA", 1 } }
-    local OWN_ANCHOR = { ["HUNTER:MELEE"] = { "AP", 0.7 }, ["PALADIN:PROT"] = { "SPELLDMG", 1 } }   -- AP with RAP; threat
+    local OWN_ANCHOR = { ["HUNTER:MELEE"] = { "AP", 0.71 }, ["PALADIN:PROT"] = { "SPELLDMG", 1 } }   -- AP with RAP; threat
     local bad = {}
     for key, w in pairs(Rules.SPEC_WEIGHTS) do
         local role = known[key]
@@ -1211,11 +1211,14 @@ check("school damage as spell damage", frostMain, 20)
 Rules.Choose("MAGE", "FIRE")
 check("frost boots: not a fire mage's", (Rules.ForRole("CASTER", boots, "MAGE")), false)
 Rules.Choose("DRUID", "BALANCE")
-check("balance: arcane by its share", select(3, Rules.ForRole("CASTER", { ARCANEDMG = 100 }, "DRUID")), 68)
-check("balance: nature by its share", select(3, Rules.ForRole("CASTER", { NATUREDMG = 100 }, "DRUID")), 32)
+check("balance: arcane by its share", select(3, Rules.ForRole("CASTER", { ARCANEDMG = 100 }, "DRUID")), 62)
+check("balance: nature by its share", select(3, Rules.ForRole("CASTER", { NATUREDMG = 100 }, "DRUID")), 38)
+Rules.Choose("SHAMAN", "ELE")
+check("elemental: fire by its share", select(3, Rules.ForRole("CASTER", { FIREDMG = 100 }, "SHAMAN")), 31)
+check("elemental: nature by its share", select(3, Rules.ForRole("CASTER", { NATUREDMG = 100 }, "SHAMAN")), 69)
 Rules.Choose("PALADIN", "UNSEALED")
 check("holy damage: a ret paladin's", (Rules.ForRole("MELEE", { STR = 10, HOLYDMG = 20 }, "PALADIN")), true)
-check("holy damage: counts as spell damage", select(2, Rules.ForRole("MELEE", { HOLYDMG = 20 }, "PALADIN")), 20 * 1.18)
+check("holy damage: Unsealed Wrath share", math.floor(Rules.Points("MELEE", { HOLYDMG = 20 }, "PALADIN") * 10 + 0.5), 159)
 check("spell hit: a ret paladin's too", (Rules.ForRole("MELEE", { STR = 10, SHIT = 10 }, "PALADIN")), true)
 Rules.Choose("DRUID", "CAT")
 check("arcane damage: not a cat's", (Rules.ForRole("MELEE", { AGI = 10, ARCANEDMG = 20 }, "DRUID")), false)
@@ -1243,8 +1246,6 @@ use = {}
 Rules.AddUse(11811, use)
 check("on use: armour alone is no stat", Rules.HasStats(use), false)
 check("on use: armour from a Use: is", Rules.HasStats(use, true), true)
-check("damage range: thousands separator", table.concat({ Rules.DamageRange("Causes |cffffffff1,047|r to 1,229 Frost damage.") }, " "),
-    "1047 1229")
 local bear = Rules.Stats({ ITEM_MOD_STAMINA_SHORT = 15, ITEM_MOD_AGILITY_SHORT = 10, RESISTANCE0_NAME = 200 })
 local cat = Rules.Stats({ ITEM_MOD_STRENGTH_SHORT = 15, ITEM_MOD_AGILITY_SHORT = 15, RESISTANCE0_NAME = 100 })
 check("bear tank: armour counts", select(2, Rules.ForRole("TANK", bear, "DRUID")) > select(2, Rules.ForRole("TANK", cat, "DRUID")), true)
@@ -1344,7 +1345,7 @@ local tap = {}
 Rules.AddUse(18371, tap)
 check("Mindtap: not for damage casters (mana only, less intellect)", (Rules.ForRole("CASTER", tap, "PRIEST")), false)
 check("Mindtap: for healers", (Rules.ForRole("HEAL", tap, "PRIEST")), true)
-check("arcane mage: mp5 as simulated", Rules.Points("CASTER", { MP5 = 10 }, "MAGE"), 3.1)
+check("arcane mage: mp5 as simulated", Rules.Points("CASTER", { MP5 = 10 }, "MAGE"), 3.5)
 check("elemental: mp5 as wowsims weighs it", Rules.Points("CASTER", { MP5 = 10 }, "SHAMAN"), 0.4)
 -- Own weights (options, Advanced).
 check("weights: default (disc, wowsims)", Rules.Points("HEAL", { SPI = 10 }, "PRIEST"), 1.2)
@@ -1370,7 +1371,7 @@ check("weights: old role keys ignored", Rules.Points("HEAL", { SPI = 10 }, "PRIE
 Rules.ResetWeights()
 Rules.SetWeight("MAGE", "ARCANE", "HIT", 3)
 Settings.Reset()
-check("weights: reset of all settings clears them", Rules.Points("CASTER", { HIT = 1 }, "MAGE"), 1.49)
+check("weights: reset of all settings clears them", Rules.Points("CASTER", { HIT = 1 }, "MAGE"), 1.46)
 M.items[18820] = item("Talisman of Ephemeral Power", 4, 66, 0, "INVTYPE_TRINKET", 4, 0, {})
 local tal = ns.Items.Get(18820)
 check("only a Use effect: now with points", tal.onUse and ns.Rules.HasStats(tal.stats), true)
@@ -1390,83 +1391,140 @@ check("school hit talent: not frost", Rules.SchoolHitTalent(5), 0)
 IsPlayerSpell = nil
 check("school hit talent: none known", Rules.SchoolHitTalent(6), 0)
 
--- Dynamic hit and crit: a mage with 300 spell power, 11% spell hit (from 110 rating), 10% crit.
+section("Spec weights and hit caps")
 do
-    local near = function(a, b) return math.abs(a - b) < 0.01 end
-    local hitBonus = 11
-    M.state.class = "MAGE"
-    GetCombatRating = function(cr) return cr == 8 and hitBonus * 10 or 0 end
-    GetCombatRatingBonus = function(cr) return cr == 8 and hitBonus or 0 end
-    GetSpellBonusDamage = function(school) return school == 5 and 300 or 250 end
-    -- Frostbolt rank 1 (116) by name to the highest rank known (25304): 486 to 528, coefficient 0.814.
-    C_Spell = {
-        GetSpellInfo = function(id) return id == 116 and { name = "Frostbolt", spellID = 116 }
-            or id == "Frostbolt" and { name = "Frostbolt", spellID = 25304 } or id == 133 and { name = "Fireball", spellID = 133 } or nil end,
-        GetSpellDescription = function(id) return id == 25304 and "Launches a bolt of frost, causing |cffffffff486|r to 528 Frost damage." or "" end,
-    }
-    GetSpellHitModifier, GetHitModifier, GetRangedHitModifier = function() return 0 end, function() return 0 end, function() return 0 end
-    GetSpellCritChance, GetCritChance, GetRangedCritChance = function() return 10 end, function() return 5 end, function() return 5 end
-    UnitAttackSpeed = function() return 2 end
-    UnitDamage = function() return 100, 140 end
-    UnitRangedDamage = function() return 0, 0, 0 end
+    local function near(a, b) return math.abs(a - b) < 0.0001 end
+    local hitBonus, crHit = 5.8, 8
+    GetCombatRating = function(cr) return cr == crHit and hitBonus * 10 or 0 end
+    GetCombatRatingBonus = function(cr) return cr == crHit and hitBonus or 0 end
+    IsPlayerSpell = function(id) return id == 15260 end
+    local oldSpec, oldWorn, oldCarried = ns.CharDB().spec, M.state.worn, M.state.carried
+    M.state.class, ns.CharDB().spec = "PRIEST", "SHADOW"
+    local oldDrops, oldByItem = Source.Drops, Source.ByItem
+    local shawl, crown, mantle = 279484, 280924, 280923
+    M.items[shawl] = item("Shawl of the Seventh Vision", 4, 65, 60, "INVTYPE_HEAD", 4, 1,
+        { ITEM_MOD_SHADOW_DAMAGE_DONE_SHORT = 37, ITEM_MOD_HIT_RATING_SHORT = 10, ITEM_MOD_SPIRIT_SHORT = 15 })
+    M.items[crown] = item("Crown of Conviction", 4, 70, 60, "INVTYPE_HEAD", 4, 1,
+        { [DMG] = 28, ITEM_MOD_HIT_RATING_SHORT = 13, ITEM_MOD_INTELLECT_SHORT = 18 })
+    M.items[mantle] = item("Mantle of Conviction", 4, 70, 60, "INVTYPE_SHOULDER", 4, 1, { [DMG] = 10 })
+    local drops = { { item = crown, raid = true }, { item = shawl, raid = true } }
+    Source.Drops = function() return drops end
+    Source.ByItem = function(id) return { id == crown and drops[1] or drops[2] } end
+    local function helmets()
+        return run({ slot = "HEAD", sort = "POINTS", raids = true, better = false, roles = { CASTER = true } })
+    end
+    M.state.worn, M.state.carried = {}, nil
+    local heads = helmets()
+    check("shadow: both helmets listed", #heads, 2)
+    check("shadow: Shawl ahead despite lower item level", heads[1].item.id, shawl)
+    check("shadow: 37 shadow damage and 1% hit", near(heads[1].points, 49), true)
+    check("shadow: Crown with intellect and 1.3% hit", near(heads[2].points, 48.28), true)
+    check("shadow: 5.8% gear plus Shadow Focus without spell text", near(Rules.char.CASTER.missing, 6.2), true)
+    check("shadow: 1% spell crit", near(Rules.Points("CASTER", { SCRIT = 14 }, "PRIEST"), 13.86), true)
+    check("shadow: paired crit auras count once", near(Rules.Points("CASTER", { MCRIT = 14, SCRIT = 14 }, "PRIEST"), 13.86), true)
+    M.state.worn = { [3] = mantle }
+    heads = helmets()
+    check("shadow: Crown wins with two pieces", heads[1].item.id, crown)
+    check("shadow: paired set auras give exactly one percent", near(heads[1].points, 60.28), true)
+    hitBonus = 11
+    heads = helmets()
+    check("shadow: only 1% left, Shawl wins even with set", heads[1].item.id, shawl)
+    check("shadow: item and set use one cap", near(heads[2].points, 44.68), true)
+    hitBonus = 12
+    heads = helmets()
+    check("shadow: at cap only damage and intellect count", near(heads[2].points, 32.68), true)
+    hitBonus = 13
+    heads = helmets()
+    check("shadow: no negative points above cap", near(heads[1].points, 37), true)
+    hitBonus = 12
+    M.state.worn[1] = crown
+    heads = helmets()
+    check("shadow: replacing the Crown frees item and set hit", near(heads[1].points, 60.28), true)
+
+    -- A crafted candidate has no kit. The equipped Felcloth Gloves already have +5 spell power.
+    M.items[14146] = item("Gloves of Spell Mastery", 4, 62, 57, "INVTYPE_HAND", 4, 1,
+        { [DMG] = 9, ITEM_MOD_CRIT_RATING_SHORT = 28, ITEM_MOD_INTELLECT_SHORT = 10 },
+        { tip = { "Classes: Priest, Mage, Warlock" } })
+    M.items[18407] = item("Felcloth Gloves", 3, 62, 57, "INVTYPE_HAND", 4, 1,
+        { [DMG] = 5, ITEM_MOD_SHADOW_DAMAGE_DONE_SHORT = 33 })
+    M.state.worn = { [10] = 18407 }
+    drops = { { item = 14146, craft = true, instance = "Tailoring" } }
+    Source.ByItem = function() return drops end
+    local gloves = ids(run({ slot = "HANDS", better = true, alternatives = true, bestArmor = true,
+        now = true, crafting = true, roles = { CASTER = true } }))[14146]
+    check("shadow: Spell Mastery listed against Felcloth", gloves and gloves.verdict, "ALT")
+    check("shadow: 9 spell damage, 10 intellect, 2% crit", gloves and near(gloves.points, 39.32), true)
+    check("shadow: ahead even without its own kit", gloves and near(gloves.delta, 1.32), true)
+    Source.Drops, Source.ByItem = oldDrops, oldByItem
+    M.state.worn, M.state.carried = oldWorn, oldCarried
+    IsPlayerSpell = nil
+
+    -- Every damage spec keeps its rotation's weights, even without a spell or weapon tooltip.
+    for class, specs in pairs(Rules.SPECS) do
+        for _, sp in ipairs(specs) do
+            M.state.class, ns.CharDB().spec = class, sp.id
+            local role, key = sp.role, class .. ":" .. sp.id
+            crHit, hitBonus = role == "CASTER" and 8 or role == "RANGED" and 7 or 6, 0
+            Rules.ReadChar()
+            if role == "HEAL" or role == "TANK" then
+                check(key .. " fixed", Rules.Dynamic(class, role), nil)
+            else
+                local w = Rules.SPEC_WEIGHTS[key]
+                local room = Rules.HitRoom(role, class, {})
+                check(key .. " raid cap", room, role == "CASTER" and 170 or 80)
+                check(key .. " hit and crit", near(Rules.Points(role, { HIT = 10, CRIT = 14 }, class, room),
+                    10 * w.HIT + 14 * w.CRIT), true)
+                if role == "CASTER" then
+                    check(key .. " spell ratings", near(Rules.Points(role, { SHIT = 10, SCRIT = 14 }, class, room),
+                        10 * w.HIT + 14 * w.CRIT), true)
+                end
+            end
+        end
+    end
+
+    M.state.class, ns.CharDB().spec, crHit, hitBonus = "MAGE", "ARCANE", 8, 11
     Rules.ReadChar()
-    local B = 507 / 0.814
-    check("dynamic: Frostbolt as the mage's nuke", near(Rules.Nuke("MAGE").damage, B), true)
-    check("dynamic: hit 6% short", Rules.char.CASTER.missing, 6)
-    check("dynamic: 2% hit counts in full", near(Rules.Points("CASTER", { HIT = 20 }, "MAGE", 60), 20 * B / 100 / 0.93 / 10), true)
-    check("dynamic: hit over the cap is lost", near(Rules.Points("CASTER", { HIT = 100 }, "MAGE", 60), 60 * B / 100 / 0.93 / 10), true)
-    -- Spells crit for 150%: half a hit more in 1 + 10% x 0.5.
-    check("dynamic: crit from damage", near(Rules.Points("CASTER", { SCRIT = 14 }, "MAGE"), B / 100 * 0.5 / 1.05), true)
-    check("dynamic: other classes keep fixed weights", Rules.Points("CASTER", { HIT = 10 }, "WARLOCK"), 7)
-    check("dynamic: room from worn and missing", Rules.HitRoom("CASTER", "MAGE", { { stats = { SHIT = 30 } } }), 90)
+    check("mage: room from worn and missing", Rules.HitRoom("CASTER", "MAGE", { { stats = { SHIT = 30 } } }), 90)
+    check("another class has no cap", Rules.HitRoom("CASTER", "WARLOCK", {}), nil)
     Rules.SetWeight("MAGE", "ARCANE", "HIT", 2)
-    check("dynamic: own weight wins", Rules.Points("CASTER", { HIT = 10 }, "MAGE", 60), 20)
+    Rules.SetWeight("MAGE", "ARCANE", "SHIT", 1)
+    check("own weights share the cap", Rules.Points("CASTER", { HIT = 10, SHIT = 10 }, "MAGE", 10), 15)
+    Rules.SetWeight("MAGE", "ARCANE", "SPELLDMG", 0)
+    check("own weight of zero leaves hit capped", Rules.Points("CASTER", { HIT = 20 }, "MAGE", 10), 20)
     Rules.ResetWeights()
     hitBonus = 17
     Rules.ReadChar()
-    check("dynamic: at the cap new hit is worthless", Rules.Points("CASTER", { HIT = 20 }, "MAGE", Rules.HitRoom("CASTER", "MAGE", {})), 0)
-    check("dynamic: worn hit counts at the cap", near(Rules.Points("CASTER", { HIT = 20 }, "MAGE"), 20 * B / 100 / 0.99 / 10), true)
-    check("dynamic: melee crit from swing damage", near(Rules.Points("MELEE", { CRIT = 14 }, "MAGE"), 120 * 7 * 0.01 / 1.05 * 0.5), true)
-    -- A fire mage's nuke is Fireball, though frost has more spell power; destruction crits for 200%.
-    local cs = C_Spell
-    C_Spell = { GetSpellInfo = function(id) return ({ [116] = { name = "Frostbolt", spellID = 116 }, [133] = { name = "Fireball", spellID = 133 },
-        Frostbolt = { spellID = 116 }, Fireball = { spellID = 133 } })[id] end,
-        GetSpellDescription = function(id) return id == 133 and "Hurls a fiery ball causing 596 to 760 Fire damage." or
-            "Launches a bolt of frost, causing 486 to 528 Frost damage." end }
-    check("nuke: a fire mage's Fireball", Rules.Nuke("MAGE", "FIRE").school, 3)
-    check("nuke: without a spec the most spell power", Rules.Nuke("MAGE").school, 5)
-    C_Spell = cs
-    check("crit damage: destruction's 200%", Rules.SPEC_CRIT_DAMAGE["WARLOCK:DESTRO"], 2)
-    -- Enhancement: hit and crit as wowsims weighs them (spells and weapons), not the white swing's.
-    M.state.class = "SHAMAN"
-    ns.CharDB().spec = "ENH"
-    Rules.ReadChar()
-    check("dynamic: enhancement keeps wowsims' hit", Rules.Points("MELEE", { HIT = 10 }, "SHAMAN"), 26)
-    ns.CharDB().spec = nil
-    M.state.class = "MAGE"
-    Rules.ReadChar()
-    -- Secret in combat: the last stand it could read stays.
+    check("mage: no extra hit at cap", Rules.Points("CASTER", { HIT = 20 }, "MAGE", Rules.HitRoom("CASTER", "MAGE", {})), 0)
+    check("mage: worn hit still counts at cap", near(Rules.Points("CASTER", { HIT = 20 }, "MAGE"), 29.2), true)
     local kept = Rules.char
-    issecretvalue = function(v) return v == 100 end   -- UnitDamage's min
+    issecretvalue = function(v) return v == 170 end
     Rules.ReadChar()
-    check("dynamic: secret values keep the last stand", Rules.char, kept)
+    check("secret rating keeps the last snapshot", Rules.char, kept)
     issecretvalue = nil
     ns.Settings.Set("dynamic", false)
     Rules.ReadChar()
-    check("dynamic off: fixed weights", Rules.Points("CASTER", { HIT = 20 }, "MAGE"), 29.8)
+    check("dynamic off: no cap", Rules.HitRoom("CASTER", "MAGE", {}), nil)
     ns.Settings.Set("dynamic", nil)
-    -- A dual-wielding rogue at the 8% cap: more hit still lands white swings, at wowsims' post-cap value.
-    M.state.class, hitBonus = "ROGUE", 8
-    GetCombatRating = function(cr) return cr == 6 and hitBonus * 10 or 0 end
-    GetCombatRatingBonus = function(cr) return cr == 6 and hitBonus or 0 end
+
+    M.state.class, ns.CharDB().spec, crHit, hitBonus = "ROGUE", "COMBAT", 6, 8
+    local function extraHit(amount)
+        Rules.ReadChar()
+        local room = Rules.HitRoom("MELEE", M.state.class, {})
+        return (Rules.Points("MELEE", { HIT = amount }, M.state.class, room))
+    end
     OffhandHasWeapon = function() return true end
-    Rules.ReadChar()
-    check("dual wield: hit past the cap", near(Rules.Points("MELEE", { HIT = 20 }, "ROGUE", Rules.HitRoom("MELEE", "ROGUE", {})), 20 * 1.53), true)
+    check("dual wield: hit past 8%", near(extraHit(20), 20 * 1.53), true)
+    Rules.SetWeight("ROGUE", "COMBAT", "HIT", 0)
+    check("dual wield: disabled hit stays off", extraHit(20), 0)
+    Rules.ResetWeights()
+    hitBonus = 26
+    check("dual wield: hit stops at 27%", near(extraHit(20), 10 * 1.53), true)
+    M.state.class, ns.CharDB().spec, hitBonus = "SHAMAN", "ENH", 19
+    check("enhancement: split at 20%", near(extraHit(20), 10 * 1.12 + 10 * 0.865), true)
     OffhandHasWeapon = function() return false end
-    Rules.ReadChar()
-    check("one weapon: hit past the cap is lost", Rules.Points("MELEE", { HIT = 20 }, "ROGUE", Rules.HitRoom("MELEE", "ROGUE", {})), 0)
-    OffhandHasWeapon = nil
-    GetCombatRatingBonus, C_Spell, Rules.char, M.state.class = nil, nil, nil, "PRIEST"
+    check("one weapon: excess hit is lost", extraHit(20), 0)
+    OffhandHasWeapon, GetCombatRating, GetCombatRatingBonus = nil, nil, nil
+    ns.CharDB().spec, M.state.class = oldSpec, "PRIEST"
     Rules.ReadChar()
 end
 
