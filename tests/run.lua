@@ -704,6 +704,44 @@ check("a changed run log greys nothing, breaks nothing", pcall(DU.List, true), t
 ForeverDungeonJournal_NS.RunLog = nil
 M.state.instance = nil
 
+section("Del'lynar's Effects")
+do
+    M.atlas.BarrowDeepsRaid = { name = "Barrow Deeps", ContentType = 2, items = {
+        { name = "Del'lynar Songwood", [1] = { { 1, 278937 } } },
+        { name = "Sonya Darkhallow", [1] = { { 1, 278943 }, { 2, 990001 } } },
+        { name = "Unconfirmed", [1] = { { 1, 278937 }, { 2, 278971 } } },
+    } }
+    M.items[278971] = item("Gloves of Distant Self", 4, 70, 60, "INVTYPE_HAND", 4, 1,
+        { [DMG] = 25, ITEM_MOD_CRIT_RATING_SHORT = 21, ITEM_MOD_INTELLECT_SHORT = 16 })
+    Source.Reset()
+    Source.Load()
+    M.state.instance = { name = "The Barrow Deeps", kind = "raid" }
+    local rates = { [278937] = 16, [278945] = 16, [278943] = 15, [278975] = 11, [278941] = 11,
+        [278940] = 8, [278665] = 8, [279499] = 5, [278671] = 5, [278971] = 3 }
+    for id, rate in pairs(rates) do
+        local drops = Source.ByItem(id)
+        local d = drops[1]
+        check("chest: one correct source for " .. id, #drops == 1 and d.boss == "Del'lynar Songwood"
+            and d.npcID == 259911 and d.raid and d.rate == rate and d.chest == "Del'lynar's Effects"
+            and Source.IsHere(d, Source.Here()), true)
+    end
+    check("other loot stays with Sonya", Source.ByItem(990001)[1].boss, "Sonya Darkhallow")
+    Settings.SetSpec("SHADOW")
+    local o = { slot = "HANDS", better = false, raids = true, pickRaids = { ["Barrow Deeps"] = true } }
+    check("chest: raid picked", ids(run(o))[278971] ~= nil, true)
+    o.raids = false
+    check("chest: raids off", ids(run(o))[278971], nil)
+    ForeverDungeonJournal_NS.RunLog = { Current = function() return { kills = { { n = 259911 } } } end }
+    local gloves = ids(DU.List(true))[278971]
+    check("chest: kill by npc", gloves and gloves.killed, true)
+    check("chest: raid tooltip", gloves and gloves.drops[1].chest, "Del'lynar's Effects")
+    Settings.SetSpec("DISC")
+    ForeverDungeonJournal_NS.RunLog, M.state.instance = nil, nil
+    M.atlas.BarrowDeepsRaid, M.items[278971] = nil, nil
+    Source.Reset()
+    Source.Load()
+end
+
 section("One role at a time")
 -- Specs: the role stored before them picks the first spec of it; a chosen spec replaces it.
 do

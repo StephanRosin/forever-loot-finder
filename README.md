@@ -16,11 +16,13 @@ English and German.
 
 ## Data
 
-Nothing is copied: the tables are read while playing.
+The addon reads loot tables while playing and supplements them with the snapshots below.
 
 - **AtlasLoot Classic Forever** (required): boss drops from `AtlasLootClassic_DungeonsAndRaids` and crafted items
   from `AtlasLootClassic_Crafting`, world epics from `AtlasLootClassic_Collections` (all load on demand, not in
   combat), drop chances from its drop rate data.
+- [Del'lynar's Effects](https://www.wowhead.com/forever/object=665113/dellynars-effects) in the 10-player Barrow Deeps
+  raid replaces conflicting AtlasLoot entries for ten items. Rates marked ~ are estimates from December 2026.
 - **Wowhead Forever** (snapshot in `Source.lua`): blue and purple world drops from level 30; trinkets' Use effects
   as stats in `Rules.lua` (`Rules.ON_USE`), both read by hand from its tooltips; where recipes come from
   (`Recipes.lua`: drop, quest, vendors with faction, and the recipe item of Forever's new crafts).

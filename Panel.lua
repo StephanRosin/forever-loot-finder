@@ -315,7 +315,8 @@ function Panel.Show(parent, entry, onClose)
         model:Hide()
     else
         panel.who:SetText(drop.boss)
-        panel.whoDetail:SetText(drop.rate and L.DROP_RATE:format(drop.rate) or "")
+        local rate = drop.rate and L.DROP_RATE:format(ns.Window.RateLabel(drop.rate, drop.chest)) or ""
+        panel.whoDetail:SetText(drop.chest and (L.RAID_CHEST:format(drop.chest) .. "\n" .. rate) or rate)
         local display = ns.Source.Display(drop.npcID)
         model:Show()
         if model.ClearModel then model:ClearModel() end

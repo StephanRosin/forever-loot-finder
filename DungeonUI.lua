@@ -87,8 +87,9 @@ end
 
 -- Rows ------------------------------------------------------------------------
 
-local function percent(chance)
-    return ("%g %%"):format(math.floor(chance * 10 + 0.5) / 10)
+local function percent(d)
+    local chance = math.floor(d.chance * 10 + 0.5) / 10
+    return ns.Window.RateLabel(chance, d.chest) .. " %"
 end
 
 -- "Chest · Warden Calder · 12 %  (+1)": the slot, the first boss, how many more.
@@ -97,7 +98,7 @@ local function whereText(entry)
     local d = entry.drops[1]
     if d then
         parts[#parts + 1] = d.killed and L.DUNGEON_KILLED:format(d.boss) or d.boss
-        if d.chance then parts[#parts + 1] = percent(d.chance) end
+        if d.chance then parts[#parts + 1] = percent(d) end
     end
     local more = #entry.drops > 1 and ("  (+%d)"):format(#entry.drops - 1) or ""
     return table.concat(parts, " · ") .. more
@@ -122,7 +123,8 @@ local function rowTooltip(row)
     for _, d in ipairs(e.drops) do
         local c = d.killed and 0.5 or 1
         GameTooltip:AddDoubleLine(d.killed and L.DUNGEON_KILLED:format(d.boss) or d.boss,
-            d.chance and percent(d.chance) or "", c, c, c, 0.7, 0.7, 0.7)
+            d.chance and percent(d) or "", c, c, c, 0.7, 0.7, 0.7)
+        if d.chest then GameTooltip:AddLine(L.RAID_CHEST:format(d.chest), c, c, c, true) end
     end
     GameTooltip:AddLine(" ")
     if e.verdict == "UPGRADE" and e.delta then

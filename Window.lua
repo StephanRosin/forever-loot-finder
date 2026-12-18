@@ -486,6 +486,10 @@ local function statText(entry)
     return table.concat(parts, " · ")
 end
 
+function Window.RateLabel(rate, chest)
+    return (chest and "~" or "") .. tostring(rate)
+end
+
 local function dropText(d)
     if d.quest then return ("%s · %s"):format(L.QUEST_NAME:format(d.quest), d.instance) end
     if d.craft then return L.CRAFT_NAME:format(d.instance, d.skill or 0) end
@@ -493,7 +497,7 @@ local function dropText(d)
     if d.vendor then return ("%s · %s"):format(d.vendor, d.instance) end
     if d.rep then return d.standing and ("%s · %s"):format(d.standing, d.instance) or d.instance end
     local where = ("%s · %s"):format(d.boss, d.instance)
-    if d.rate then where = where .. (" · %s %%"):format(d.rate) end
+    if d.rate then where = where .. (" · %s %%"):format(Window.RateLabel(d.rate, d.chest)) end
     return where
 end
 
@@ -618,6 +622,7 @@ local function details(entry)
         end
         local line = (d.quest or d.craft) and dropText(d) or ("%s  %s"):format(d.raid and L.RAID or L.DUNGEON, dropText(d))
         lines[#lines + 1] = line .. (d.choice and ("  (" .. L.QUEST_CHOICE .. ")") or "")
+        if d.chest then lines[#lines + 1] = L.RAID_CHEST:format(d.chest) end
     end
     local item = entry.item
     for i, e in ipairs(item.effects or {}) do

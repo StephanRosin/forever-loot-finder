@@ -3,7 +3,7 @@ local ADDON, ns = ...
 --[[---------------------------------------------------------------------------
 Source.lua -- where items drop. The client has no loot tables (they are the
 server's), so they are read at runtime from an addon that keeps them for
-Forever, nothing is copied: AtlasLoot Forever's dungeon and raid module
+Forever: AtlasLoot Forever's dungeon and raid module
 (AtlasLootClassic_DungeonsAndRaids, loaded on demand; loading it is
 refused in combat). An adapter per source, so more can join later.
 
@@ -268,6 +268,22 @@ function Source.TokenContents(list, tokens)
     return contents
 end
 
+-- Del'lynar's Effects (Wowhead Forever object 665113, December 2026).
+-- Sample percentages, not guaranteed rates. AtlasLoot splits the chest across
+-- Del'lynar, Sonya and unconfirmed loot. Replace only these ids in this raid.
+local SONGWOOD_CHEST = {
+    [278937] = 16, -- Flickerstep Treads
+    [278945] = 16, -- The Uncertain Circle
+    [278943] = 15, -- Bracers of Elsewhere
+    [278975] = 11, -- Inverted Stopwatch
+    [278941] = 11, -- Songwood Grasps
+    [278940] = 8,  -- Circlet of Preserved Moments
+    [278665] = 8,  -- Riftbite
+    [279499] = 5,  -- Paradox Band
+    [278671] = 5,  -- Parallax
+    [278971] = 3,  -- Gloves of Distant Self
+}
+
 function Source.ReadAtlasLoot(module)
     local list, names = {}, raidTypes()
     -- The new dungeons' quest lists by AtlasLoot's word for them, in the client's language too.
@@ -278,6 +294,14 @@ function Source.ReadAtlasLoot(module)
             local instance, forever = instanceName(key, content)
             local kind = isRaid(module, content, key, names)
             local raid = kind ~= nil
+            local chest = key == "BarrowDeepsRaid" and SONGWOOD_CHEST
+            if chest then
+                for id, rate in pairs(chest) do
+                    list[#list + 1] = { item = id, instance = instance, instanceID = content.InstanceID, area = content.MapID,
+                        boss = "Del'lynar Songwood", npcID = 259911, raid = true, forever = forever,
+                        chest = "Del'lynar's Effects", rate = rate }
+                end
+            end
             for _, boss in ipairs(content.items) do
                 -- Set tables (set ids, not items) and the new dungeons' quest lists
                 -- ("Horde Only Quest Rewards": DungeonJournal has those, with the faction) are no drops.
@@ -291,7 +315,7 @@ function Source.ReadAtlasLoot(module)
                     local seen = {}
                     breathe()
                     bossItems(boss, function(id)
-                        if seen[id] then return end
+                        if seen[id] or (chest and chest[id]) then return end
                         seen[id] = true
                         list[#list + 1] = { item = id, instance = instance, instanceID = content.InstanceID, area = content.MapID,
                             boss = bossName or "?", npcID = npcID, raid = raid, forever = forever or newBoss,
