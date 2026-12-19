@@ -313,6 +313,7 @@ local rel = Source.Released({ { item = 1, unreleased = true }, { item = 2, zoneQ
 local relIds = {}
 for _, d in ipairs(rel) do relIds[#relIds + 1] = d.item end
 check("released: no Classic raid, its quests nor later phases but dungeon loot", table.concat(relIds, " "), "3 19325 280998 22403")
+dofile("availability.lua")(ns, M, check, item, ids, run)
 -- Raid tokens (Forever's Tier 1): AtlasLoot's "Token for..." lists class icons, pieces and gaps.
 local tokens = {
     GetTokenType = function(id) return ({ [279031] = 6, [5000] = 3 })[id] end,

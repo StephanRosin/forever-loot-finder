@@ -87,12 +87,43 @@ local function raidTypes()
     return names
 end
 
--- What Forever has released: Classic's raids (Molten Core to Naxxramas) not yet, and of the
--- rest only items of AtlasLoot's content phases up to LIVE_PHASE (2 Dire Maul and honour,
--- 2.5 the battlegrounds; 3 BWL, 4 ZG, 5 AQ and Silithus, 6 Naxxramas). Forever's own items have no phase.
--- shortcut: by hand (December 2026), raise when Forever releases Classic content.
+-- Classic raid availability is independent of the phase of individual items.
+-- Use AtlasLoot's Classic phase only as a fallback for unconfirmed sources.
 Source.CLASSIC_RAIDS_LIVE = false
 Source.LIVE_PHASE = 2.5
+
+-- Later Classic entries already available in Forever. Checked against WoWSims
+-- Forever assets/database/db.json (d874a36, phase 1, December 2026) and the
+-- Forever auction house. Keep raid-dependent recipes and turn-ins separate.
+local LIVE_CRAFTS = {
+    -- Timbermaw Hold and Argent Dawn
+    [19043] = true, [19044] = true, [19047] = true, [19048] = true, [19049] = true, [19050] = true,
+    [19051] = true, [19052] = true, [19056] = true, [19057] = true, [19058] = true, [19059] = true,
+    -- Sandstalker, Spitfire, Runed Stygian and Darkrune
+    [20476] = true, [20477] = true, [20478] = true, [20479] = true, [20480] = true, [20481] = true,
+    [20537] = true, [20538] = true, [20539] = true, [20549] = true, [20550] = true, [20551] = true,
+    -- Black Whelp Tunic, Stormshroud Gloves, Sageblade, Persuader and Titanic Leggings
+    [20575] = true, [21278] = true, [22383] = true, [22384] = true, [22385] = true,
+}
+
+-- By quest ID so all choices and both the journal and zone lists agree.
+local LIVE_QUESTS = {
+    -- Stratholme, Scholomance (both factions), Dire Maul
+    [5213] = true, [8258] = true, [97169] = true, [8259] = true, [8949] = true,
+    -- Sunken Temple class quests
+    [8232] = true, [8236] = true, [8253] = true, [8257] = true, [8413] = true,
+    [8418] = true, [8422] = true, [8425] = true, [9053] = true,
+    -- Armaments of War (Cenarion Hold)
+    [8316] = true, [8376] = true, [8377] = true, [8378] = true, [8379] = true,
+    [8380] = true, [8381] = true, [8382] = true,
+    -- Darkmoon Faire and Stranglethorn Fishing Extravaganza
+    [7907] = true, [7927] = true, [7928] = true, [7929] = true, [7940] = true, [7981] = true, [8193] = true,
+}
+
+-- AtlasLoot module keys are stable across client languages.
+local LIVE_BATTLEGROUNDS = {
+    AlteracValley = true, ArathiBasin = true, WarsongGulch = true, ForeverDarkspearIslands = true,
+}
 
 local function isRaid(module, content, key, names)
     if key == "WorldBosses" then return "WORLD" end
@@ -179,7 +210,7 @@ function Source.ReadVendor()
     local v, list = Source.VENDOR, {}
     for id, cost in pairs(v.items) do
         list[#list + 1] = { item = id, instance = v.place, vendor = v.npc, cost = cost, currency = v.currency,
-            raid = false }
+            raid = false, foreverSource = true }
     end
     return list
 end
@@ -189,7 +220,7 @@ function Source.ReadWorld(content)
     local list, seen = {}, {}
     for _, id in ipairs(Source.WORLD_DROPS) do
         seen[id] = true
-        list[#list + 1] = { item = id, instance = "", world = true, raid = false }
+        list[#list + 1] = { item = id, instance = "", world = true, raid = false, foreverSource = true }
     end
     for _, section in ipairs(type(content) == "table" and content.items or {}) do
         if type(section) == "table" then
@@ -230,7 +261,7 @@ function Source.ReadRep(module)
                                 if seen[id] then return end
                                 seen[id] = true
                                 list[#list + 1] = { item = id, instance = instance, standing = standing, rep = true,
-                                    faction = sides[dif], raid = false }
+                                    faction = sides[dif], raid = false, foreverSource = LIVE_BATTLEGROUNDS[key] }
                             end
                             bossItems({ entries }, function(id)
                                 if not asSets then return add(id) end
@@ -520,22 +551,25 @@ function Source.Unbox(list, contents)
     return out
 end
 
--- What of the list Forever has released: no drop of an unreleased raid nor a quest in its zone
--- (token turn-ins), no item of a later content phase (AtlasLoot's ContentPhase) but from a dungeon boss.
+-- A known source never unlocks other ways of obtaining the same item.
+local function available(d, phases)
+    if not d.raid and not d.raidQuest then
+        -- Forever's dungeon loot, documented world drops, battlegrounds and Pix Xizzix.
+        if (d.boss and not d.zoneQuest) or d.foreverSource then return true end
+        if d.craft and LIVE_CRAFTS[d.item] then return true end
+        if d.questID and LIVE_QUESTS[d.questID] then return true end
+    end
+    if not (phases and phases.GetForItemID) then return true end
+    local ok, phase = pcall(phases.GetForItemID, phases, d.item)
+    local classicPhase = ok and tonumber(phase)
+    return not classicPhase or classicPhase <= Source.LIVE_PHASE
+end
+
 function Source.Released(list, unreleasedAreas, phases)
     local out = {}
     for _, d in ipairs(list) do
-        local phase
-        if phases and phases.GetForItemID then
-            local ok, p = pcall(phases.GetForItemID, phases, d.item)
-            phase = ok and tonumber(p) or nil
-        end
-        -- A dungeon boss's loot is Forever's own table: it has the later phases' dungeon loot already
-        -- (Cannon Master Willey's Nacreous Shell Necklace, phase 5).
-        local dungeonDrop = d.boss and not d.raid and not d.zoneQuest
-        local hidden = d.unreleased or (d.zoneQuest and unreleasedAreas[d.area])
-            or (phase and phase > Source.LIVE_PHASE and not dungeonDrop)
-        if not hidden then out[#out + 1] = d end
+        local closed = d.unreleased or (d.zoneQuest and unreleasedAreas[d.area])
+        if not closed and available(d, phases) then out[#out + 1] = d end
     end
     return out
 end
