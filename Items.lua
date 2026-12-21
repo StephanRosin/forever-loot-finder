@@ -40,14 +40,15 @@ end
 local classPrefix, classTokens
 local function classesOf(text)
     if not classPrefix then
-        classPrefix = (ITEM_CLASSES_ALLOWED or "Classes: %s"):gsub("%%s.*$", "")
+        classPrefix = (ITEM_CLASSES_ALLOWED or "Classes: %s"):gsub("%%%d?%$?s.*$", ""):gsub("%s+$", "")
         classTokens = {}
         for _, token in ipairs(ns.Rules.CLASSES) do classTokens[token:lower()] = token end
         for _, names in ipairs({ LOCALIZED_CLASS_NAMES_MALE or {}, LOCALIZED_CLASS_NAMES_FEMALE or {} }) do
             for token, name in pairs(names) do classTokens[name:lower()] = token end
         end
     end
-    text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[%w_]+:", "")
+        :gsub("|r", ""):gsub("\194\160", " "):gsub("^%s+", "")
     if text:sub(1, #classPrefix) ~= classPrefix then return nil end
     local set, any = {}, false
     for name in text:sub(#classPrefix + 1):gmatch("[^,]+") do
@@ -72,17 +73,20 @@ local function skillOf(text)
     return name, tonumber(rank)
 end
 
--- The tooltip's effect lines, the trigger cut off: { kind, text }; the
--- classes it is limited to (nil: any); and the profession it needs to be worn
--- ({ name, rank }, nil: none).
+-- Read class and profession requirements together with weapon speed. Only
+-- items without plain stats need the effect text for scoring.
 local TRIGGERS = { { "USE", "ITEM_SPELL_TRIGGER_ONUSE", "Use:" }, { "EQUIP", "ITEM_SPELL_TRIGGER_ONEQUIP", "Equip:" },
     { "PROC", "ITEM_SPELL_TRIGGER_ONPROC", "Chance on hit:" } }
-local function effects(id)
+local function readTooltip(item)
+    if item.classesRead then return end
     local get = C_TooltipInfo and C_TooltipInfo.GetItemByID
     local ok, data = false, nil
-    if get then ok, data = pcall(get, id) end
-    local list, classes, skill, speed = {}
-    for _, line in ipairs(ok and data and data.lines or {}) do
+    if get then ok, data = pcall(get, item.id) end
+    local lines = ok and data and data.lines
+    if not lines or not lines[1] then return end
+    local classes, skill, speed
+    local list = item.stats and not ns.Rules.HasStats(item.stats, item.onUse) and {} or nil
+    for _, line in ipairs(lines) do
         -- The weapon damage line has the localized swing time on the right.
         local right = line.rightText
         if type(right) == "string" and not speed then
@@ -97,16 +101,22 @@ local function effects(id)
                 local name, rank = skillOf(text)
                 if name then skill = { name = name, rank = rank } end
             end
-            for _, t in ipairs(TRIGGERS) do
-                local prefix = _G[t[2]] or t[3]
-                if text:sub(1, #prefix) == prefix then
-                    list[#list + 1] = { kind = t[1], text = (text:sub(#prefix + 1):gsub("^%s+", "")) }
-                    break
+            if list then
+                for _, t in ipairs(TRIGGERS) do
+                    local prefix = _G[t[2]] or t[3]
+                    if text:sub(1, #prefix) == prefix then
+                        list[#list + 1] = { kind = t[1], text = (text:sub(#prefix + 1):gsub("^%s+", "")) }
+                        break
+                    end
                 end
             end
         end
     end
-    return list, classes, skill, speed
+    if list then item.effects = list end
+    item.classes, item.skill, item.speed = classes, skill, speed
+    -- A title alone can arrive before the requirements. Retry on the next
+    -- filter pass without scheduling more requests or list rebuilds.
+    item.classesRead = lines[2] ~= nil or classes ~= nil
 end
 
 -- How long an asked-for item may take before it counts as "no data".
@@ -146,28 +156,14 @@ function Items.Full(item)
         item.stats, item.otherStats, item.bonusArmor = stats(link, item.id)
         ns.Rules.HandDps(item.stats, item.equipLoc)
         item.onUse = ns.Rules.AddUse(item.id, item.stats)
-        if ns.Rules.HasStats(item.stats, item.onUse) then
-            item.effects = {}
-        else
-            item.effects, item.classes, item.skill, item.speed = effects(item.id)
-            item.classesRead = true
-        end
+        item.effects = {}
+        if not ns.Rules.HasStats(item.stats, item.onUse) then readTooltip(item) end
         item.loaded = true
     end
     return item
 end
 
 function Items.Get(id) return Items.Full(Items.Instant(id)) end
-
--- Whether a loaded item is for the class ("Classes:" on its tooltip). The
--- tooltip is read once, and only for items the filter still keeps.
-local function readTooltip(item)
-    if not item.classesRead then
-        local _
-        _, item.classes, item.skill, item.speed = effects(item.id)
-        item.classesRead = true
-    end
-end
 
 function Items.WeaponSpeed(item)
     local base = cache[item.id] or item
@@ -176,6 +172,9 @@ function Items.WeaponSpeed(item)
 end
 
 function Items.ForClass(item, class)
+    local required = ns.Tiers.RequiredClass(item.id)
+    if required and required ~= class then return false end
+    if not item.loaded then return true end
     readTooltip(item)
     return item.classes == nil or item.classes[class] == true
 end

@@ -134,23 +134,30 @@ local artisan = {
     [2115] = { 273890, 273889, 273888, 273891 }, -- Grovekeeper Ferocity
 }
 local craftSlots = { 2, 4, 5, 6 }
-local setOf, craftFor, raidFor = {}, {}, {}
-local function index(set)
+local setOf, craftFor, raidFor, requiredClass = {}, {}, {}, {}
+local function index(set, class)
+    requiredClass[set.id] = class
     for _, id in ipairs(set) do setOf[id] = set.id end
     for i, craftID in ipairs(artisan[set.id] or {}) do
         local raidID = set[craftSlots[i]]
         setOf[craftID], craftFor[raidID], raidFor[craftID] = set.id, craftID, raidID
     end
 end
-for _, sets in pairs(catalog) do
+for class, sets in pairs(catalog) do
+    -- WoWSims Forever classAllowlist: T0 is unrestricted. T0.5 and both
+    -- versions of T1 require the set's class, even before the tooltip loads.
     index(sets.base)
     for key, variants in pairs(sets) do
-        if key ~= "base" then index(variants[1]); index(variants[2]) end
+        if key ~= "base" then
+            index(variants[1], class)
+            index(variants[2], class)
+        end
     end
 end
 
 -- ItemSet.db2 lists representative ids, missing the role-specific T0.5 pieces.
 function Tiers.SetOf(id) return setOf[id] end
+function Tiers.RequiredClass(id) return requiredClass[setOf[id]] end
 
 function Tiers.Sets(class, role)
     local sets = catalog[class]

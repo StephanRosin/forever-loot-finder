@@ -1807,6 +1807,8 @@ end
 
 section("Weapon enchants")
 assert(loadfile("enchants.lua"))(ns, M, item, check)
+section("Class restrictions")
+assert(loadfile("classes.lua"))(ns, M, check, item, ids)
 
 -- An item without stats is read again at most every Items.RETRY seconds (each read made the
 -- client answer and each answer rebuilt the list: a loop in game).

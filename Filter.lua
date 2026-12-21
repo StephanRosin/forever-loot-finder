@@ -452,7 +452,7 @@ function Filter.Run(o, chart)
                 for i = #drops, 1, -1 do if drops[i].zoneQuest then table.remove(drops, i) end end
                 keep = #drops > 0
             end
-            keep = keep and not (not global and item.loaded and not Items.ForClass(item, o.class))
+            keep = keep and (global or Items.ForClass(item, o.class))
                 and not (not global and o.now and item.loaded and item.reqLevel > o.level)
                 and not (not global and o.now and item.loaded and not Items.SkillMet(item, ranks))
                 and not (text and not (item.name and item.name:lower():find(text, 1, true)))
